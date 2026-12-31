@@ -25,6 +25,21 @@
       if (progressoAtual >= alvo) clearInterval(progressoTimer);
     }, 18);
   }
+  function comTimeout(promessa, ms, rotulo) {
+    return Promise.race([promessa, new Promise(function (_, rejeitar) {
+      setTimeout(function () { rejeitar(new Error(rotulo || "timeout")); }, ms);
+    })]);
+  }
+  function mostrarErroCarregamento(msg) {
+    clearInterval(progressoTimer);
+    var ov = document.getElementById("loadingOverlay"); if (ov) ov.hidden = false;
+    var box = document.getElementById("loadingError"), txt = document.getElementById("loadingErrorText");
+    if (txt) txt.textContent = msg;
+    if (box) box.hidden = false;
+  }
+  function esconderErroCarregamento() {
+    var box = document.getElementById("loadingError"); if (box) box.hidden = true;
+  }
   function concluirProgresso() {
     setProgresso(100, "Conversas carregadas");
     setTimeout(function () {
@@ -48,7 +63,7 @@
 
   async function carregar() {
     var [setores, usuarios, cadastros, respostas, config, regras, chamados, mensagens] =
-      await Promise.all([
+      await comTimeout(Promise.all([
         client.from("elma_setores").select("*").eq("ativo", true).order("ordem"),
         client.from("elma_usuarios").select("*").order("primeiro_nome"),
         client.from("elma_cadastros").select("*").eq("status", "pendente").order("created_at", { ascending: false }),
@@ -57,7 +72,7 @@
         client.from("elma_direcionamento").select("*").order("ordem"),
         client.from("elma_chamados").select("*").order("ultima_em", { ascending: false }).limit(50),
         client.from("elma_mensagens").select("*").order("enviada_em", { ascending: true }).limit(1000),
-      ]);
+      ]), 12000, "fila");
     if (setores.data && setores.data.length) {
       SECTORS = setores.data.map(function (s) { return s.nome; });
       setores.data.forEach(function (s) { SECTOR_COLORS[s.nome] = s.cor; });
@@ -145,20 +160,29 @@
   };
 
   async function sincronizar() {
-    setProgresso(35, "Carregando suas conversas…");
-    await carregar(); /* mostra já a última fila salva; sincroniza em seguida */
-    setProgresso(60, "Sincronizando com o WhatsApp…");
-    var { data, error } = await client.functions.invoke("elma-waha-sync");
-    if (error) {
-      setProgresso(90, "Carregando suas conversas…");
-      await carregar(); concluirProgresso();
-      toast("Não consegui atualizar do WAHA agora; mostrando a última fila sincronizada."); return;
+    esconderErroCarregamento();
+    try {
+      setProgresso(35, "Carregando suas conversas…");
+      await carregar(); /* última fila salva: splash sai aqui, WAHA atualiza atrás */
+      concluirProgresso();
+    } catch (e) {
+      mostrarErroCarregamento("A fila demorou demais para carregar. Confira a internet e tente de novo, ou continue para ver o painel.");
+      return;
     }
-    setProgresso(90, "Carregando suas conversas…");
-    await carregar();
-    concluirProgresso();
-    toast("Fila atualizada do WhatsApp da ELMA (" + (data.sincronizados || 0) + " conversas, só leitura).");
+    try {
+      var r = await comTimeout(client.functions.invoke("elma-waha-sync"), 30000, "waha");
+      if (r.error) throw r.error;
+      await carregar();
+      toast("Fila atualizada do WhatsApp da ELMA (" + ((r.data && r.data.sincronizados) || 0) + " conversas, só leitura).");
+    } catch (e) {
+      toast("Não consegui atualizar do WAHA agora; mostrando a última fila sincronizada.");
+    }
   }
+  document.getElementById("loadingRetry").addEventListener("click", function () { sincronizar(); });
+  document.getElementById("loadingContinue").addEventListener("click", function () {
+    esconderErroCarregamento();
+    var ov = document.getElementById("loadingOverlay"); if (ov) ov.hidden = true;
+  });
 
   /* Login real (mesmo e-mail/senha já cadastrados no Evolution). */
   document.getElementById("loginForm").addEventListener("submit", async function (e) {
@@ -166,8 +190,13 @@
     var email = document.getElementById("loginEmail").value.trim().toLowerCase();
     var senha = document.getElementById("loginPassword").value;
     setProgresso(15, "Verificando sua sessão…");
-    var { error } = await client.auth.signInWithPassword({ email: email, password: senha });
-    if (error) { toast("Login não aceito: confira e-mail e senha."); return; }
+    var error;
+    try { error = (await comTimeout(client.auth.signInWithPassword({ email: email, password: senha }), 12000, "login")).error; }
+    catch (e) { error = e; }
+    if (error) {
+      var ov = document.getElementById("loadingOverlay"); if (ov) ov.hidden = true;
+      toast("Login não aceito ou demorou demais: confira e-mail, senha e internet."); return;
+    }
     document.getElementById("loginScreen").classList.remove("open");
     await sincronizar();
   }, true);
@@ -200,11 +229,24 @@
 
   /* Sessão já aberta entra direto e atualiza a fila. */
   setProgresso(15, "Verificando sua sessão…");
-  client.auth.getSession().then(async function (r) {
-    if (!r.data.session) { var ov2 = document.getElementById("loadingOverlay"); if (ov2) ov2.hidden = true; }
-    if (r.data.session) {
-      document.getElementById("loginScreen").classList.remove("open");
-      await sincronizar();
-    }
+  comTimeout(client.auth.getSession(), 8000, "sessao").then(async function (r) {
+    if (!r.data.session) { var ov2 = document.getElementById("loadingOverlay"); if (ov2) ov2.hidden = true; return; }
+    document.getElementById("loginScreen").classList.remove("open");
+    await sincronizar();
+  }).catch(function () {
+    mostrarErroCarregamento("Não consegui verificar sua sessão. Confira a internet e tente de novo, ou continue para a tela de login.");
+    document.getElementById("loadingContinue").onclick = function () {
+      esconderErroCarregamento();
+      var ov = document.getElementById("loadingOverlay"); if (ov) ov.hidden = true;
+      document.getElementById("loginScreen").classList.add("open");
+    };
   });
+  /* Trava de segurança: splash nunca fica mais de 25s sem saída. */
+  setTimeout(function () {
+    var ov = document.getElementById("loadingOverlay");
+    var box = document.getElementById("loadingError");
+    if (ov && !ov.hidden && box && box.hidden) {
+      mostrarErroCarregamento("O carregamento está demorando mais que o normal. Tente de novo ou continue para ver o painel.");
+    }
+  }, 25000);
 })();

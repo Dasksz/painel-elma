@@ -738,6 +738,11 @@ svg{flex:none}
     <small id="loadingLabel">Carregando suas conversas…</small>
     <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="loadingBarWrap"><i id="loadingBar"></i></div>
     <div class="loading-pct" id="loadingPct">0%</div>
+    <div id="loadingError" hidden style="margin-top:18px">
+      <small id="loadingErrorText" style="display:block;margin-bottom:12px"></small>
+      <button type="button" id="loadingRetry" style="background:#25d366;color:#06281a;border:0;border-radius:99px;padding:10px 18px;font-weight:800;margin-right:8px">Tentar de novo</button>
+      <button type="button" id="loadingContinue" style="background:transparent;color:#fff;border:1px solid rgba(255,255,255,.5);border-radius:99px;padding:10px 18px;font-weight:700">Continuar assim mesmo</button>
+    </div>
   </div>
 </div>
 
@@ -2032,7 +2037,7 @@ fillSignupSectors();
 renderAll(false);
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/js/painel-elma-data.js"></script>
+<script src="assets/js/painel-elma-data.js?v=20261231b"></script>
 <script>
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", function () {
