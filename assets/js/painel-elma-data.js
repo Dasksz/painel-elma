@@ -10,6 +10,9 @@
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
   });
   var carregado = false, salvando = null, progressoAtual = 0, progressoTimer = null, meuEmail = "";
+  var ehRetornoRecuperacao = /type=recovery/.test(window.location.hash || "") ||
+    /[?&]code=/.test(window.location.search || "") ||
+    /error_description=/.test(window.location.hash || "");
   /* Porcentagem por etapas reais: sessão → fila salva → sincronização WAHA → conversas. */
   function setProgresso(alvo, rotulo) {
     var bar = document.getElementById("loadingBar"), pct = document.getElementById("loadingPct"),
@@ -461,7 +464,11 @@
 
   /* Sessão já aberta entra direto e atualiza a fila. */
   setProgresso(15, "Verificando sua sessão…");
-  comTimeout(client.auth.getSession(), 8000, "sessao").then(async function (r) {
+  Promise.resolve(ehRetornoRecuperacao).then(function (eraRecuperacao) {
+    if (eraRecuperacao) return null;
+    return comTimeout(client.auth.getSession(), 8000, "sessao");
+  }).then(async function (r) {
+    if (!r) return;
     if (!r.data.session) { var ov2 = document.getElementById("loadingOverlay"); if (ov2) ov2.hidden = true; return; }
     meuEmail = (r.data.session.user.email || "").toLowerCase();
     document.getElementById("loginScreen").classList.remove("open");
@@ -482,15 +489,124 @@
       mostrarErroCarregamento("O carregamento está demorando mais que o normal. Tente de novo ou continue para ver o painel.");
     }
   }, 25000);
-  /* Esqueci minha senha de verdade (Evolution). */
+  /* Esqueci minha senha: clique, envio e retorno do e-mail.
+     Registrado aqui, em captura, para funcionar mesmo se o script
+     da página (protótipo) falhar ou estiver em cache antigo. */
+  var recuperacaoAtiva = false;
+  function erroLogin(id, msg) {
+    var caixa = document.getElementById(id);
+    if (caixa) { caixa.textContent = msg || ""; caixa.hidden = !msg; }
+    if (msg) toast(msg);
+  }
+  var forgotLink = document.getElementById("forgotLink");
+  if (forgotLink) forgotLink.addEventListener("click", function (e) {
+    e.preventDefault(); e.stopImmediatePropagation();
+    document.getElementById("forgotEmail").value =
+      document.getElementById("loginEmail").value.trim();
+    erroLogin("forgotError", "");
+    document.getElementById("loginScreen").classList.add("open");
+    showLoginView("forgot");
+    setTimeout(function () { document.getElementById("forgotEmail").focus(); }, 50);
+  }, true);
+
   var forgot = document.getElementById("forgotForm");
   if (forgot) forgot.addEventListener("submit", async function (e) {
     e.preventDefault(); e.stopImmediatePropagation();
     var email = document.getElementById("forgotEmail").value.trim().toLowerCase();
-    var r = await client.auth.resetPasswordForEmail(email, {
-      redirectTo: window.location.origin + window.location.pathname });
-    if (r.error) { toast("Não consegui enviar o e-mail de redefinição agora."); return; }
-    document.getElementById("forgotSentEmail").textContent = email;
-    showLoginView("sent");
+    var btn = document.getElementById("forgotSubmit");
+    erroLogin("forgotError", "");
+    if (!email) { erroLogin("forgotError", "Informe seu e-mail para receber o link."); return; }
+    if (btn) { btn.disabled = true; btn.textContent = "Enviando link…"; }
+    try {
+      var r = await comTimeout(client.auth.resetPasswordForEmail(email, {
+        redirectTo: window.location.origin + window.location.pathname
+      }), 20000, "redefinicao");
+      if (r.error) throw r.error;
+      document.getElementById("forgotSentEmail").textContent = email;
+      showLoginView("sent");
+      toast("Link de redefinição enviado para " + email + ".");
+    } catch (err) {
+      var detalhe = (err && err.message) || "";
+      erroLogin("forgotError", /rate|limit|seconds/i.test(detalhe)
+        ? "Muitos pedidos em pouco tempo. Aguarde um minuto e tente de novo."
+        : "Não consegui enviar o e-mail agora" + (detalhe ? " (" + detalhe + ")" : "") + ". Confira a internet e tente de novo.");
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = "Enviar link de redefinição"; }
+    }
   }, true);
+
+  var resetForm = document.getElementById("resetForm");
+  if (resetForm) resetForm.addEventListener("submit", async function (e) {
+    e.preventDefault(); e.stopImmediatePropagation();
+    var senha = document.getElementById("resetPassword").value;
+    var confirma = document.getElementById("resetPasswordConfirm").value;
+    var btn = document.getElementById("resetSubmit");
+    erroLogin("resetError", "");
+    if (senha.length < 6) { erroLogin("resetError", "A nova senha precisa ter pelo menos 6 caracteres."); return; }
+    if (senha !== confirma) { erroLogin("resetError", "As senhas não coincidem. Confira e tente de novo."); return; }
+    if (btn) { btn.disabled = true; btn.textContent = "Salvando nova senha…"; }
+    try {
+      var r = await comTimeout(client.auth.updateUser({ password: senha }), 20000, "nova-senha");
+      if (r.error) throw r.error;
+      await client.auth.signOut();
+      recuperacaoAtiva = false;
+      document.getElementById("resetPassword").value = "";
+      document.getElementById("resetPasswordConfirm").value = "";
+      history.replaceState(null, "", window.location.pathname);
+      showLoginView("main"); showLoginTab(false);
+      document.getElementById("loginSuccess").hidden = false;
+      document.getElementById("loginScreen").classList.add("open");
+      toast("Senha redefinida. Entre com a nova senha.");
+    } catch (err) {
+      erroLogin("resetError", "Não consegui salvar a nova senha" +
+        ((err && err.message) ? " (" + err.message + ")" : "") +
+        ". Se o link expirou, volte e peça um novo.");
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = "Salvar nova senha e voltar ao login"; }
+    }
+  }, true);
+
+  /* Retorno do link do e-mail: #access_token=...&type=recovery
+     (ou ?code=... no fluxo PKCE). Abre direto em "Criar nova senha". */
+  async function tratarRetornoRecuperacao() {
+    var hash = new URLSearchParams((window.location.hash || "").replace(/^#/, ""));
+    var query = new URLSearchParams(window.location.search || "");
+    var tipo = hash.get("type") || query.get("type");
+    var erro = hash.get("error_description") || query.get("error_description");
+    if (erro) {
+      var ov = document.getElementById("loadingOverlay"); if (ov) ov.hidden = true;
+      document.getElementById("loginScreen").classList.add("open");
+      showLoginView("main"); showLoginTab(false);
+      erroLogin("loginError", "O link de redefinição expirou ou já foi usado. Toque em “Esqueci minha senha” para pedir outro.");
+      history.replaceState(null, "", window.location.pathname);
+      return true;
+    }
+    if (tipo !== "recovery" && !query.get("code")) return false;
+    recuperacaoAtiva = true;
+    try {
+      var r;
+      if (query.get("code")) {
+        r = await comTimeout(client.auth.exchangeCodeForSession(query.get("code")), 20000, "recuperacao");
+      } else {
+        r = await comTimeout(client.auth.setSession({
+          access_token: hash.get("access_token"),
+          refresh_token: hash.get("refresh_token")
+        }), 20000, "recuperacao");
+      }
+      if (r.error || !r.data.session) throw (r.error || new Error("sem sessão de recuperação"));
+      var ov2 = document.getElementById("loadingOverlay"); if (ov2) ov2.hidden = true;
+      document.getElementById("loginScreen").classList.add("open");
+      showLoginView("reset");
+      setTimeout(function () { document.getElementById("resetPassword").focus(); }, 50);
+    } catch (err) {
+      recuperacaoAtiva = false;
+      var ov3 = document.getElementById("loadingOverlay"); if (ov3) ov3.hidden = true;
+      document.getElementById("loginScreen").classList.add("open");
+      showLoginView("main"); showLoginTab(false);
+      erroLogin("loginError", "O link de redefinição expirou ou já foi usado. Toque em “Esqueci minha senha” para pedir outro.");
+      history.replaceState(null, "", window.location.pathname);
+    }
+    return true;
+  }
+  window.__painelRecuperacao = tratarRetornoRecuperacao();
 })();

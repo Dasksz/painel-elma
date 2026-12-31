@@ -948,7 +948,8 @@ svg{flex:none}
       <form class="login-form" id="forgotForm">
         <label>E-mail<input type="email" id="forgotEmail" placeholder="nome@primedistribuicaoba.com.br" required autocomplete="email"></label>
         <span class="temp-badge">Link temporário · expira e só pode ser usado uma vez</span>
-        <button class="login-submit" type="submit">Enviar link de redefinição</button>
+        <div class="login-error" id="forgotError" role="alert" hidden></div>
+        <button class="login-submit" type="submit" id="forgotSubmit">Enviar link de redefinição</button>
         <button class="forgot-link" type="button" id="forgotBack" style="justify-self:center">Voltar ao login</button>
       </form>
     </div>
@@ -958,8 +959,7 @@ svg{flex:none}
         <h3>Link enviado</h3>
         <p>Se houver um cadastro com <b id="forgotSentEmail"></b>, o link de redefinição já está a caminho. Confira também o spam.</p>
         <p><span class="temp-badge">Link temporário · uso único · não compartilhe</span></p>
-        <button class="login-submit" type="button" id="forgotOpenLink" style="width:100%">Abrir o link recebido (protótipo)</button>
-        <p class="login-note">No painel real, esse botão não existe: a pessoa clica no link que chegou no e-mail.</p>
+        <p class="login-note">Abra o e-mail neste aparelho e toque no link para criar a nova senha. Se não chegar em alguns minutos, confira spam/lixo eletrônico.</p>
         <button class="forgot-link" type="button" id="forgotSentBack">Voltar ao login</button>
       </div>
     </div>
@@ -971,7 +971,8 @@ svg{flex:none}
         <label>Nova senha<input type="password" id="resetPassword" placeholder="Crie a nova senha" minlength="6" required autocomplete="new-password"></label>
         <label>Confirmar nova senha<input type="password" id="resetPasswordConfirm" placeholder="Repita a nova senha" minlength="6" required autocomplete="new-password"></label>
         <p class="password-feedback" id="resetPasswordFeedback" aria-live="polite"></p>
-        <button class="login-submit" type="submit">Salvar nova senha e voltar ao login</button>
+        <div class="login-error" id="resetError" role="alert" hidden></div>
+        <button class="login-submit" type="submit" id="resetSubmit">Salvar nova senha e voltar ao login</button>
         <button class="forgot-link" type="button" id="resetBack" style="justify-self:center">Cancelar e voltar ao login</button>
       </form>
     </div>
@@ -2271,7 +2272,7 @@ fillSignupSectors();
 renderAll(false);
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/js/painel-elma-data.js?v=20261231d"></script>
+<script src="assets/js/painel-elma-data.js?v=20261231e"></script>
 <script>
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", function () {
