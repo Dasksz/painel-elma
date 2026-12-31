@@ -1,0 +1,174 @@
+/* Painel ELMA — etapas 1 e 2.
+   Banco: Supabase EVOLUÇÃO ANUAL (não o RH PRIME). Chave publicável;
+   o acesso é controlado por RLS + login. Chave do WAHA nunca vem ao cliente:
+   a leitura das conversas é feita pela Edge Function elma-waha-sync.
+   Etapa 2 é SOMENTE LEITURA: ninguém responde pelo painel ainda. */
+(function () {
+  var SUPABASE_URL = "https://vawrdqreibhlfsfvxbpv.supabase.co";
+  var SUPABASE_KEY = "sb_publishable_FS_qFjQHNy87SXjpyZZy2g_ICWQiVes";
+  var client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  var carregado = false, salvando = null;
+
+  function hora(iso) {
+    if (!iso) return "";
+    var d = new Date(iso);
+    return d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  }
+  function formatarTelefone(t) {
+    var d = String(t || "").replace(/\D/g, "");
+    if (d.length === 13 && d.startsWith("55")) return "+55 (" + d.slice(2,4) + ") " + d.slice(4,9) + "-" + d.slice(9);
+    if (d.length === 12 && d.startsWith("55")) return "+55 (" + d.slice(2,4) + ") " + d.slice(4,8) + "-" + d.slice(8);
+    return t || "Sem nome";
+  }
+  var CORES = ["#0f766e", "#be123c", "#15803d", "#1d4ed8", "#7c3aed", "#b45309", "#be185d"];
+
+  async function carregar() {
+    var [setores, usuarios, cadastros, respostas, config, regras, chamados, mensagens] =
+      await Promise.all([
+        client.from("elma_setores").select("*").eq("ativo", true).order("ordem"),
+        client.from("elma_usuarios").select("*").order("primeiro_nome"),
+        client.from("elma_cadastros").select("*").eq("status", "pendente").order("created_at", { ascending: false }),
+        client.from("elma_respostas_rapidas").select("*").order("ordem"),
+        client.from("elma_config").select("*"),
+        client.from("elma_direcionamento").select("*").order("ordem"),
+        client.from("elma_chamados").select("*").order("ultima_em", { ascending: false }).limit(50),
+        client.from("elma_mensagens").select("*").order("enviada_em", { ascending: true }).limit(1000),
+      ]);
+    if (setores.data && setores.data.length) {
+      SECTORS = setores.data.map(function (s) { return s.nome; });
+      setores.data.forEach(function (s) { SECTOR_COLORS[s.nome] = s.cor; });
+    }
+    if (usuarios.data) TEAM = usuarios.data.map(function (u) {
+      return { firstName: u.primeiro_nome, lastName: u.sobrenome,
+        name: u.primeiro_nome + " " + u.sobrenome, email: u.email,
+        whatsapp: u.whatsapp, sectors: u.setores || [], role: u.papel,
+        active: u.ativo, origin: u.origem };
+    });
+    if (cadastros.data) pendingUsers = cadastros.data.map(function (c) {
+      return { id: c.id, firstName: c.primeiro_nome, lastName: c.sobrenome,
+        name: c.primeiro_nome + " " + c.sobrenome, email: c.email,
+        whatsapp: c.whatsapp, sectors: [], role: "Atendente",
+        when: hora(c.created_at), origin: c.origem };
+    });
+    if (respostas.data) QUICK = respostas.data.map(function (r) { return r.texto; });
+    (config.data || []).forEach(function (c) {
+      if (c.chave === "mensagem_encerramento") closingMessage = c.valor;
+      if (c.chave === "retorno_automatico_minutos") autoReturnMinutes = c.valor;
+    });
+    if (regras.data) routingRules = regras.data.map(function (r) {
+      return { keyword: r.palavras, sector: r.setor };
+    });
+    var porChat = {};
+    (mensagens.data || []).forEach(function (m) {
+      (porChat[m.chat_id] = porChat[m.chat_id] || []).push({
+        from: m.de, author: m.autor, text: m.texto, time: hora(m.enviada_em) });
+    });
+    conversations = (chamados.data || []).map(function (c, i) {
+      return { id: c.chat_id, name: (c.nome && !/^[+\d\s()-]+$/.test(c.nome)) ? c.nome : formatarTelefone(c.telefone), business: c.telefone,
+        phone: c.telefone, color: CORES[i % CORES.length], ticket: "",
+        sector: c.setor || "Triagem", subject: c.assunto || "",
+        priority: "Normal", status: c.status, owner: c.responsavel,
+        unread: c.nao_lidas || 0, time: hora(c.ultima_em),
+        preview: c.ultima_mensagem, messages: porChat[c.chat_id] || [],
+        events: [{ text: c.status === "waiting" ? "Aguardando humano" : "Com a ELMA",
+                   time: hora(c.ultima_em), kind: c.status === "waiting" ? "hot" : "" }] };
+    });
+    if (conversations.length) state.selectedId = conversations[0].id;
+    carregado = true;
+    renderAll(true); fillSignupSectors();
+  }
+
+  /* Salva as configurações (etapa 1) sempre que a administração muda algo. */
+  async function salvarConfig() {
+    if (!carregado) return;
+    await client.from("elma_setores").upsert(SECTORS.map(function (nome, i) {
+      return { nome: nome, cor: SECTOR_COLORS[nome] || "#159947", ordem: i + 1, ativo: true,
+               updated_at: new Date().toISOString() };
+    }), { onConflict: "nome" });
+    await client.from("elma_usuarios").upsert(TEAM.map(function (u) {
+      return { email: u.email, primeiro_nome: u.firstName, sobrenome: u.lastName,
+        whatsapp: u.whatsapp || "", setores: u.sectors || [], papel: u.role,
+        ativo: u.active !== false, origem: u.origin || "nova",
+        updated_at: new Date().toISOString() };
+    }), { onConflict: "email" });
+    await client.from("elma_config").upsert([
+      { chave: "mensagem_encerramento", valor: closingMessage },
+      { chave: "retorno_automatico_minutos", valor: autoReturnMinutes },
+    ], { onConflict: "chave" });
+    await client.from("elma_respostas_rapidas").delete().neq("texto", "__nunca__");
+    if (QUICK.length) await client.from("elma_respostas_rapidas").insert(
+      QUICK.map(function (texto, i) { return { texto: texto, ordem: i + 1 }; }));
+    await client.from("elma_direcionamento").delete().neq("palavras", "__nunca__");
+    if (routingRules.length) await client.from("elma_direcionamento").insert(
+      routingRules.map(function (r, i) { return { palavras: r.keyword, setor: r.sector, ordem: i + 1 }; }));
+    /* Cadastros aprovados/recusados saem da lista de pendentes. */
+    var pendentes = pendingUsers.map(function (u) { return u.email; });
+    var { data: abertos } = await client.from("elma_cadastros")
+      .select("id,email").eq("status", "pendente");
+    for (var c of abertos || []) {
+      if (!pendentes.includes(c.email)) {
+        var aprovado = TEAM.some(function (u) { return u.email === c.email; });
+        await client.from("elma_cadastros")
+          .update({ status: aprovado ? "aprovado" : "recusado" }).eq("id", c.id);
+      }
+    }
+  }
+  var renderAdminOriginal = renderAdmin;
+  renderAdmin = function () {
+    renderAdminOriginal();
+    clearTimeout(salvando);
+    salvando = setTimeout(salvarConfig, 800);
+  };
+
+  async function sincronizar() {
+    var { data, error } = await client.functions.invoke("elma-waha-sync");
+    if (error) { await carregar(); toast("Não consegui atualizar do WAHA agora; mostrando a última fila sincronizada."); return; }
+    await carregar();
+    toast("Fila atualizada do WhatsApp da ELMA (" + (data.sincronizados || 0) + " conversas, só leitura).");
+  }
+
+  /* Login real (mesmo e-mail/senha já cadastrados no Evolution). */
+  document.getElementById("loginForm").addEventListener("submit", async function (e) {
+    e.preventDefault(); e.stopImmediatePropagation();
+    var email = document.getElementById("loginEmail").value.trim().toLowerCase();
+    var senha = document.getElementById("loginPassword").value;
+    var { error } = await client.auth.signInWithPassword({ email: email, password: senha });
+    if (error) { toast("Login não aceito: confira e-mail e senha."); return; }
+    document.getElementById("loginScreen").classList.remove("open");
+    await sincronizar();
+  }, true);
+
+  document.getElementById("signupForm").addEventListener("submit", async function (e) {
+    e.preventDefault(); e.stopImmediatePropagation();
+    var email = document.getElementById("signupEmail").value.trim().toLowerCase();
+    var { error } = await client.from("elma_cadastros").insert({
+      primeiro_nome: document.getElementById("signupFirstName").value.trim(),
+      sobrenome: document.getElementById("signupLastName").value.trim(),
+      email: email,
+      whatsapp: document.getElementById("signupWhatsapp").value.trim(),
+      origem: signupOrigin(),
+    });
+    if (error) { toast("Não consegui registrar a solicitação agora."); return; }
+    showLoginView("waiting");
+  }, true);
+
+  document.getElementById("logoutBtn").addEventListener("click", async function () {
+    await client.auth.signOut();
+  }, true);
+
+  /* Etapa 2 é só leitura: enviar/assumir ainda não saem do painel. */
+  document.addEventListener("click", function (e) {
+    if (e.target.closest("#sendBtn")) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      toast("Etapa 2 é só leitura: responder pelo painel entra na etapa 3.");
+    }
+  }, true);
+
+  /* Sessão já aberta entra direto e atualiza a fila. */
+  client.auth.getSession().then(async function (r) {
+    if (r.data.session) {
+      document.getElementById("loginScreen").classList.remove("open");
+      await sincronizar();
+    }
+  });
+})();

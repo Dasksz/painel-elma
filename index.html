@@ -1,0 +1,2010 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'><rect x='2' y='2' width='44' height='44' rx='12.5' fill='%23159947'/><path d='M18 13h12a6 6 0 0 1 6 6v5a6 6 0 0 1-6 6h-7l-7 6v-6h2a6 6 0 0 1-6-6v-5a6 6 0 0 1 6-6z' fill='%23fff'/><g fill='%230b2340'><rect x='18.5' y='15.8' width='3' height='11.4' rx='1.5'/><rect x='18.5' y='15.8' width='11' height='3' rx='1.5'/><rect x='18.5' y='20' width='8.6' height='3' rx='1.5'/><rect x='18.5' y='24.2' width='11' height='3' rx='1.5'/></g><circle cx='39' cy='9' r='4.4' fill='%23d7263d' stroke='%23fff' stroke-width='2.4'/></svg>">
+<title>Painel de Atendimento ELMA</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  color-scheme: light dark;
+  --navy:#0b2340; --navy-2:#12335c; --red:#d7263d; --green:#159947; --green-soft:#dcf5e3;
+  --bg:#e9eef3; --panel:#ffffff; --panel-2:#f4f7fa; --chat-bg:#e7e2d9;
+  --ink:#16283c; --muted:#63768c; --faint:#8fa1b5; --line:#dbe4ee;
+  --bubble-in:#ffffff; --bubble-elma:#d9ecff; --bubble-me:#c9f2d4;
+  --amber:#b45309; --amber-bg:#fef0d7; --blue:#175cd3; --blue-bg:#e3edff;
+  --violet:#6d28d9; --violet-bg:#ede6ff; --grey-bg:#e8edf2;
+  --shadow:0 18px 50px rgba(11,35,64,.18);
+  --radius:16px;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#08111d; --panel:#101e30; --panel-2:#0c1828; --chat-bg:#0b1622;
+    --ink:#e8f0f8; --muted:#9db0c4; --faint:#72879e; --line:#223650;
+    --bubble-in:#1b2c42; --bubble-elma:#173a63; --bubble-me:#14532d;
+    --green-soft:#123d24; --amber:#fbbf24; --amber-bg:#3a2a08;
+    --blue:#7db3ff; --blue-bg:#16325c; --violet:#c4a7ff; --violet-bg:#2c1c52;
+    --grey-bg:#1d2f47; --shadow:0 18px 50px rgba(0,0,0,.5);
+  }
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font-family:"Public Sans",system-ui,sans-serif; font-size:15px; line-height:1.45;
+  padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;min-height:36px}
+:focus-visible{outline:3px solid color-mix(in srgb,var(--green) 55%,transparent);outline-offset:2px}
+svg{flex:none}
+
+/* ---------- App frame ---------- */
+.app{
+  height:calc(100dvh - max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  max-width:1560px; margin:0 auto;
+  display:grid; grid-template-columns:372px minmax(0,1fr) 304px;
+  background:var(--panel);
+}
+@media (min-width:1561px){ .app{border-left:1px solid var(--line);border-right:1px solid var(--line)} }
+
+/* ---------- Sidebar ---------- */
+.sidebar{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line);background:var(--panel)}
+.brand{
+  background:linear-gradient(135deg,var(--navy) 0%,var(--navy-2) 78%); color:#fff;
+  padding:16px 18px 14px; position:relative; z-index:25;
+}
+.brand-deco{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.brand-deco::after{content:"";position:absolute;right:-34px;top:-46px;width:130px;height:130px;border-radius:50%;
+  border:22px solid rgba(255,255,255,.07)}
+.brand-row{display:flex;align-items:center;gap:11px;position:relative;z-index:1}
+.brand-logo{width:42px;height:42px;flex:none;display:block}
+.brand h1{font-family:Archivo,sans-serif;font-size:19px;margin:0;letter-spacing:.01em;line-height:1.15;white-space:nowrap}
+.brand p{margin:2px 0 0;font-size:12.5px;color:#bcd0e6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.proto-badge{
+  margin-left:auto;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.35);
+  color:#fff;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;
+  padding:5px 9px;border-radius:999px;white-space:nowrap;
+}
+.settings-wrap{position:relative;flex:none;margin-left:auto}
+.settings-btn{
+  display:inline-flex;align-items:center;gap:7px;background:rgba(255,255,255,.14);
+  border:1px solid rgba(255,255,255,.35);color:#fff;font-size:12.5px;font-weight:700;
+  padding:8px;border-radius:999px;white-space:nowrap;position:relative;
+}
+.settings-btn:hover{background:rgba(255,255,255,.24)}
+.settings-btn .settings-label{display:none}
+/* Selo Protótipo só no celular: no computador ele apertava a engrenagem */
+@media (min-width:761px){.proto-badge{display:none}}
+.settings-btn .pending-badge{
+  background:var(--amber);color:#fff;border-radius:999px;min-width:19px;height:19px;
+  padding:0 5px;display:inline-grid;place-items:center;font-size:11px;font-weight:800;
+  position:absolute;top:-7px;right:-7px;border:2px solid var(--navy);
+}
+.settings-menu{
+  position:absolute;right:0;top:calc(100% + 9px);width:min(292px,calc(100vw - 24px));
+  background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:16px;
+  box-shadow:var(--shadow);padding:6px;display:none;z-index:60;text-align:left;
+}
+.settings-menu.open{display:block}
+.settings-menu-head{padding:9px 11px 7px}
+.settings-menu-head b{font-family:Archivo,sans-serif;font-size:14.5px;display:block}
+.settings-menu-head span{font-size:12px;color:var(--muted)}
+.settings-item{
+  width:100%;display:flex;align-items:center;gap:10px;text-align:left;background:none;border:0;
+  border-radius:11px;padding:9px 11px;font-weight:650;color:var(--ink);font-size:13.5px;
+}
+.settings-item:hover{background:var(--panel-2)}
+.settings-item svg{color:var(--muted)}
+.settings-item small{display:block;color:var(--muted);font-weight:500;font-size:11.5px;margin-top:1px}
+.settings-item .menu-badge{
+  margin-left:auto;background:var(--amber);color:#fff;border-radius:999px;padding:2px 8px;
+  font-size:11px;font-weight:800;white-space:nowrap;
+}
+.settings-item .test-tag{
+  margin-left:auto;background:var(--grey-bg);color:var(--muted);border-radius:999px;
+  padding:2px 8px;font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;
+}
+.settings-sep{height:1px;background:var(--line);margin:6px 4px}
+.settings-item.danger{color:var(--red)}
+.settings-item.danger svg{color:var(--red)}
+.settings-item.danger:hover{background:color-mix(in srgb,var(--red) 7%,var(--panel))}
+.channel{
+  display:flex;align-items:center;gap:8px;margin-top:13px;position:relative;z-index:1;
+  font-size:12.5px;color:#cfe0f2;
+}
+.dot{width:9px;height:9px;border-radius:50%;background:#2ee06f;box-shadow:0 0 0 4px rgba(46,224,111,.18)}
+.channel b{color:#fff;font-weight:600}
+.channel .who{margin-left:auto;color:#9fb8d4}
+
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:13px 14px 4px}
+.stat{background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:9px 11px}
+.stat b{display:block;font-family:Archivo,sans-serif;font-size:20px;line-height:1.1}
+.stat span{font-size:11.5px;color:var(--muted);font-weight:600}
+.stat.alert b{color:var(--amber)} .stat.unread-stat b{color:var(--green)}
+
+.search-wrap{padding:11px 14px 4px;position:relative}
+.search-wrap svg{position:absolute;left:27px;top:50%;transform:translateY(-38%);color:var(--faint)}
+.search{
+  width:100%;height:42px;border:1px solid var(--line);border-radius:12px;background:var(--panel-2);
+  padding:0 14px 0 40px;outline:none;
+}
+.search::placeholder{color:var(--faint)}
+.search:focus{border-color:var(--green);background:var(--panel)}
+
+.filters{display:flex;flex-wrap:wrap;gap:6px;padding:10px 14px 12px;border-bottom:1px solid var(--line)}
+.filter{
+  border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:6px 11px;
+  font-size:12.5px;font-weight:600;color:var(--muted);display:inline-flex;gap:6px;align-items:center;
+}
+.filter .n{font-family:"IBM Plex Mono",monospace;font-size:11px;background:var(--grey-bg);
+  border-radius:999px;padding:1px 6px;color:var(--muted)}
+.filter[aria-pressed="true"]{background:var(--navy);border-color:var(--navy);color:#fff}
+.filter[aria-pressed="true"] .n{background:rgba(255,255,255,.2);color:#fff}
+.filter .n.hot{background:var(--green);color:#fff}
+.filter[aria-pressed="true"] .n.hot{background:var(--green)}
+
+.conv-list{overflow-y:auto;flex:1;min-height:0;overscroll-behavior:contain}
+.conv{
+  width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);
+  display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:11px;padding:13px 14px 13px 16px;
+  position:relative;align-items:start;
+}
+.conv:hover{background:var(--panel-2)}
+.conv.selected{background:var(--green-soft)}
+.conv.unread{background:color-mix(in srgb,var(--green-soft) 45%,var(--panel))}
+.conv.unread::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--green)}
+.conv.selected::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--navy)}
+.avatar{
+  width:48px;height:48px;border-radius:50%;display:grid;place-items:center;color:#fff;
+  font-family:Archivo,sans-serif;font-weight:700;font-size:16px;position:relative;
+}
+.avatar .presence{position:absolute;right:0;bottom:1px;width:12px;height:12px;border-radius:50%;
+  background:#2ee06f;border:2px solid var(--panel)}
+.conv-main{min-width:0}
+.conv-top{display:flex;align-items:baseline;gap:8px}
+.conv-name{font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.conv.unread .conv-name{font-weight:800}
+.conv-time{margin-left:auto;font-family:"IBM Plex Mono",monospace;font-size:11.5px;color:var(--faint);white-space:nowrap}
+.conv.unread .conv-time{color:var(--green);font-weight:600}
+.conv-biz{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.conv-preview{
+  font-size:13.5px;color:var(--muted);margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;
+  -webkit-box-orient:vertical;overflow:hidden;
+}
+.conv.unread .conv-preview{color:var(--ink);font-weight:600}
+.conv-meta{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px;align-items:center}
+.pill{font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;display:inline-flex;gap:5px;align-items:center}
+.pill.waiting{background:var(--amber-bg);color:var(--amber)}
+.pill.bot{background:var(--blue-bg);color:var(--blue)}
+.pill.human{background:var(--violet-bg);color:var(--violet)}
+.pill.closed{background:var(--grey-bg);color:var(--muted)}
+.tag{font-size:11px;color:var(--muted);border:1px solid var(--line);padding:2px 7px;border-radius:999px}
+.conv-side{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.unread-badge{
+  min-width:22px;height:22px;padding:0 6px;border-radius:999px;background:var(--green);color:#fff;
+  font-size:12px;font-weight:800;display:grid;place-items:center;
+}
+.icon-btn{
+  width:36px;height:36px;border-radius:10px;border:1px solid transparent;background:none;
+  display:grid;place-items:center;color:var(--faint);
+}
+.icon-btn:hover{background:var(--panel-2);border-color:var(--line);color:var(--ink)}
+.icon-btn.active{color:var(--green);background:var(--green-soft)}
+.empty-list{padding:38px 24px;text-align:center;color:var(--muted)}
+.empty-list b{color:var(--ink);display:block;font-family:Archivo,sans-serif;font-size:16px;margin-bottom:4px}
+
+/* ---------- Chat ---------- */
+.chat{display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--chat-bg)}
+.chat-head{
+  background:var(--panel);border-bottom:1px solid var(--line);padding:10px 16px;
+  display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+}
+.back-btn{display:none}
+.chat-head .avatar{width:44px;height:44px;font-size:15px}
+.head-id{min-width:0;flex:1}
+.head-id h2{font-family:Archivo,sans-serif;font-size:17px;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.head-id p{margin:1px 0 0;font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.head-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.btn{
+  border-radius:11px;border:1px solid var(--line);background:var(--panel);font-weight:700;
+  padding:8px 14px;display:inline-flex;align-items:center;gap:8px;font-size:13.5px;
+}
+.btn:hover{background:var(--panel-2)}
+.btn.primary{background:var(--navy);border-color:var(--navy);color:#fff}
+.btn.primary:hover{background:var(--navy-2)}
+.btn.take{background:var(--violet);border-color:var(--violet);color:#fff}
+.btn.release{background:var(--panel);border-color:color-mix(in srgb,var(--red) 45%,var(--line));color:var(--red)}
+.btn.release:hover{background:color-mix(in srgb,var(--red) 7%,var(--panel))}
+.btn.ghost-icon{padding:8px 11px}
+
+.control-strip{
+  display:flex;align-items:center;gap:10px;padding:9px 16px;font-size:13px;font-weight:600;
+  border-bottom:1px solid var(--line);flex-wrap:wrap;
+}
+.control-strip.bot{background:var(--blue-bg);color:var(--blue)}
+.control-strip.waiting{background:var(--amber-bg);color:var(--amber)}
+.control-strip.human{background:var(--violet-bg);color:var(--violet)}
+.control-strip.closed{background:var(--grey-bg);color:var(--muted)}
+.control-strip .spacer{flex:1}
+.control-strip .timer{font-family:"IBM Plex Mono",monospace;font-weight:600;font-size:12.5px}
+
+.messages{
+  flex:1;overflow-y:auto;min-height:0;padding:20px clamp(14px,4vw,44px) 14px;
+  display:flex;flex-direction:column;gap:8px;overscroll-behavior:contain;
+  background-image:radial-gradient(color-mix(in srgb,var(--ink) 7%,transparent) 1px,transparent 1.4px);
+  background-size:22px 22px;
+}
+.day-chip{align-self:center;background:var(--panel);color:var(--muted);font-size:12px;font-weight:700;
+  padding:5px 12px;border-radius:999px;box-shadow:0 1px 3px rgba(11,35,64,.12);margin-bottom:8px}
+.msg{max-width:min(640px,78%);padding:9px 12px 7px;border-radius:14px;position:relative;
+  box-shadow:0 1px 2px rgba(11,35,64,.13);font-size:14.5px}
+.msg p{margin:0;white-space:pre-wrap;word-break:break-word}
+.msg .author{font-size:11.5px;font-weight:800;letter-spacing:.02em;margin-bottom:3px;display:flex;gap:6px;align-items:center}
+.msg .meta{display:flex;justify-content:flex-end;gap:4px;align-items:center;
+  font-family:"IBM Plex Mono",monospace;font-size:10.5px;color:var(--muted);margin-top:4px}
+.msg.client{align-self:flex-start;background:var(--bubble-in);border-top-left-radius:4px}
+.msg.elma{align-self:flex-end;background:var(--bubble-elma);border-top-right-radius:4px}
+.msg.elma .author{color:var(--blue)}
+.msg.human{align-self:flex-end;background:var(--bubble-me);border-top-right-radius:4px}
+.msg.human .author{color:var(--green)}
+.msg.system{align-self:center;background:color-mix(in srgb,var(--panel) 88%,transparent);
+  color:var(--muted);font-size:12.5px;font-weight:600;text-align:center;border-radius:999px;
+  padding:6px 14px;max-width:92%;box-shadow:none;border:1px solid var(--line)}
+.ticks{color:var(--blue);display:inline-flex}
+
+.composer-zone{background:var(--panel);border-top:1px solid var(--line);padding:11px 16px 13px}
+.quick{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:10px}
+.quick button{
+  border:1px solid var(--line);background:var(--panel-2);border-radius:999px;padding:6px 12px;
+  font-size:12.5px;font-weight:600;color:var(--muted);
+}
+.quick button:hover{color:var(--ink);border-color:var(--green)}
+.composer{display:flex;gap:9px;align-items:flex-end}
+.composer textarea{
+  flex:1;resize:none;border:1px solid var(--line);border-radius:14px;background:var(--panel-2);
+  padding:12px 14px;min-height:48px;max-height:130px;outline:none;
+}
+.composer textarea:focus{border-color:var(--green);background:var(--panel)}
+.composer textarea:disabled{opacity:.65}
+.send-btn{
+  width:48px;height:48px;border-radius:50%;border:0;background:var(--green);color:#fff;
+  display:grid;place-items:center;flex:none;box-shadow:0 6px 16px rgba(21,153,71,.35);
+}
+.send-btn:disabled{background:var(--faint);box-shadow:none;cursor:not-allowed}
+.composer-hint{font-size:12px;color:var(--muted);margin:8px 2px 0;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.locked-box{
+  display:flex;gap:12px;align-items:center;background:var(--panel-2);border:1px solid var(--line);
+  border-radius:14px;padding:13px 15px;flex-wrap:wrap;
+}
+.locked-box p{margin:0;flex:1;min-width:220px;font-size:13.5px;color:var(--muted)}
+.locked-box b{color:var(--ink)}
+
+/* ---------- Details ---------- */
+.details{border-left:1px solid var(--line);background:var(--panel);overflow-y:auto;min-height:0;padding:18px}
+.details h3{font-family:Archivo,sans-serif;font-size:13px;text-transform:uppercase;letter-spacing:.07em;
+  color:var(--faint);margin:22px 0 10px}
+.details h3:first-of-type{margin-top:6px}
+.detail-card{background:var(--panel-2);border:1px solid var(--line);border-radius:var(--radius);padding:15px;text-align:center}
+.detail-card .avatar{width:64px;height:64px;font-size:22px;margin:0 auto 9px}
+.detail-card b{font-family:Archivo,sans-serif;font-size:16.5px;display:block}
+.detail-card span{font-size:13px;color:var(--muted)}
+.kv{display:grid;grid-template-columns:1fr auto;gap:8px 12px;font-size:13.5px}
+.kv dt{color:var(--muted)} .kv dd{margin:0;font-weight:600;text-align:right}
+.timeline{list-style:none;margin:0;padding:0;display:grid;gap:0}
+.timeline li{display:grid;grid-template-columns:18px 1fr;gap:9px;padding-bottom:14px;position:relative;font-size:13px}
+.timeline li::before{content:"";position:absolute;left:8px;top:18px;bottom:0;width:2px;background:var(--line)}
+.timeline li:last-child::before{display:none}
+.timeline .tdot{width:18px;height:18px;border-radius:50%;background:var(--panel);border:2px solid var(--faint);z-index:1;margin-top:1px}
+.timeline li.hot .tdot{border-color:var(--amber);background:var(--amber-bg)}
+.timeline li.ok .tdot{border-color:var(--green);background:var(--green-soft)}
+.timeline time{display:block;color:var(--faint);font-family:"IBM Plex Mono",monospace;font-size:11px}
+.details .btn{width:100%;justify-content:center;margin-top:8px}
+.note{font-size:12.5px;color:var(--muted);background:var(--panel-2);border:1px dashed var(--line);
+  border-radius:12px;padding:11px 13px}
+
+/* ---------- Modal / toast ---------- */
+.overlay{position:fixed;inset:0;background:rgba(6,17,30,.55);display:none;place-items:center;padding:18px;z-index:50}
+.overlay.open{display:grid}
+.modal{background:var(--panel);border-radius:20px;box-shadow:var(--shadow);max-width:480px;width:100%;padding:24px}
+.modal h2{font-family:Archivo,sans-serif;margin:0 0 8px;font-size:20px}
+.modal p{color:var(--muted);margin:0 0 14px;font-size:14px}
+.modal .preview{background:var(--bubble-elma);border-radius:14px;border-top-right-radius:4px;padding:12px 14px;font-size:14px;margin-bottom:18px}
+.modal .preview .author{font-size:11.5px;font-weight:800;color:var(--blue);margin-bottom:3px}
+.modal-actions{display:flex;gap:9px;justify-content:flex-end;flex-wrap:wrap}
+.toast{
+  position:fixed;left:50%;bottom:calc(22px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  transform:translate(-50%,16px);background:var(--navy);color:#fff;font-weight:600;font-size:13.5px;
+  padding:12px 18px;border-radius:999px;box-shadow:var(--shadow);opacity:0;pointer-events:none;
+  transition:opacity .25s,transform .25s;z-index:60;max-width:calc(100vw - 32px);text-align:center;
+}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+@media (prefers-reduced-motion:reduce){.toast{transition:none}}
+
+/* ---------- Responsive ---------- */
+@media (max-width:1220px){
+  .app{grid-template-columns:340px minmax(0,1fr)}
+  .details{
+    display:none;position:fixed;top:0;right:0;bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+    width:min(340px,92vw);z-index:40;box-shadow:var(--shadow);
+  }
+  .details.open{display:block}
+}
+@media (max-width:760px){
+  .app{grid-template-columns:minmax(0,1fr)}
+  .sidebar{border-right:0}
+  .chat{display:none}
+  .app.chat-open .chat{
+    display:flex;position:fixed;top:0;left:0;right:0;
+    bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+    z-index:30;
+  }
+  .back-btn{display:grid}
+  .msg{max-width:87%}
+  .chat-head{padding:9px 12px;gap:9px}
+  .head-actions .btn .btn-label{display:none}
+  .head-actions .btn{padding:8px 11px}
+  .brand h1{font-size:17px}
+  .stats{padding-top:11px}
+}
+@media (prefers-reduced-motion:reduce){.chat,.details{transition:none}}
+/* ---------- Perfil RH + Administrador / setores ---------- */
+.who-badge{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:999px;padding:3px 8px;font-weight:700;font-size:11px;white-space:nowrap}
+.view-switch{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:12px 14px 2px}
+.view-switch button{border:1px solid var(--line);background:var(--panel-2);border-radius:12px;padding:9px 8px;font-weight:700;font-size:12.5px;color:var(--muted);line-height:1.25}
+.view-switch button small{display:block;font-weight:600;font-size:11px;color:var(--faint);margin-top:2px}
+.view-switch button[aria-pressed="true"]{background:var(--navy);border-color:var(--navy);color:#fff}
+.view-switch button[aria-pressed="true"] small{color:#bcd0e6}
+.view-switch button .tab-badge{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;margin-left:6px;border-radius:999px;background:var(--amber);color:#fff;font-size:11px;font-weight:800;vertical-align:2px}
+.view-switch button .tab-badge:empty{display:none}
+.flow-strip{margin:9px 14px 0;display:flex;gap:8px;align-items:flex-start;font-size:12px;line-height:1.4;color:var(--muted);background:var(--green-soft);border:1px solid color-mix(in srgb,var(--green) 35%,var(--line));border-radius:12px;padding:8px 11px}
+.flow-strip b{color:var(--ink)}
+.flow-strip svg{color:var(--green);margin-top:1px}
+.view-note{margin:9px 14px 0;font-size:12.5px;color:var(--muted);background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:9px 11px}
+.view-note b{color:var(--ink)}
+.sector-filters{display:flex;flex-wrap:wrap;gap:6px;padding:10px 14px 0}
+.sector-filters:empty{display:none}
+.sector-chip{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:6px 10px;font-size:12px;font-weight:700;color:var(--muted);display:inline-flex;gap:6px;align-items:center}
+.sector-chip .n{font-family:"IBM Plex Mono",monospace;font-size:11px;background:var(--grey-bg);border-radius:999px;padding:1px 6px}
+.sector-chip[aria-pressed="true"]{background:var(--green);border-color:var(--green);color:#fff}
+.sector-chip[aria-pressed="true"] .n{background:rgba(255,255,255,.22);color:#fff}
+.sector-dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+.pill.sector-rh{background:#dcf5e3;color:#0f6b32}
+.pill.sector-comercial{background:#e3edff;color:#175cd3}
+.pill.sector-logistica{background:#fef0d7;color:#92400e}
+.pill.sector-financeiro{background:#ede6ff;color:#6d28d9}
+@media (prefers-color-scheme:dark){
+ .pill.sector-rh{background:#123d24;color:#7ee2a3}.pill.sector-comercial{background:#16325c;color:#9ec2ff}
+ .pill.sector-logistica{background:#3a2a08;color:#fcd34d}.pill.sector-financeiro{background:#2c1c52;color:#c4a7ff}
+}
+.admin-summary{margin:11px 14px 0;border:1px solid var(--line);border-radius:14px;padding:11px 12px;background:var(--panel-2)}
+.admin-summary h3{margin:0 0 8px;font-family:Archivo,sans-serif;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);display:flex;justify-content:space-between;align-items:center}
+.admin-summary h3 span{color:var(--violet);letter-spacing:0;text-transform:none;font-size:11.5px}
+.sector-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.sector-card{text-align:left;border:1px solid var(--line);background:var(--panel);border-radius:11px;padding:8px 10px;color:var(--ink)}
+.sector-card b{font-size:12.5px;display:flex;align-items:center;gap:6px}
+.sector-card span{display:block;font-size:11.5px;color:var(--muted);margin-top:3px;line-height:1.35}
+.sector-card[aria-pressed="true"]{border-color:var(--green);box-shadow:inset 0 0 0 1px var(--green)}
+.modal.wide{max-width:760px;max-height:88dvh;overflow-y:auto}
+.admin-table{width:100%;border-collapse:collapse;font-size:13px;margin:6px 0 16px}
+.admin-table th{text-align:left;color:var(--faint);font-size:11px;text-transform:uppercase;letter-spacing:.05em;padding:7px 8px;border-bottom:1px solid var(--line)}
+.admin-table td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+.admin-table tr:last-child td{border-bottom:0}
+.modal h3{font-family:Archivo,sans-serif;font-size:14px;margin:18px 0 4px}
+.transfer-row{display:grid;grid-template-columns:1fr auto;gap:8px;margin-top:8px}
+.transfer-row select{min-height:40px;border:1px solid var(--line);border-radius:11px;background:var(--panel);color:var(--ink);padding:0 10px;font:inherit;font-weight:600}
+.transfer-row .btn{width:auto;margin-top:0}
+@media (max-width:760px){.admin-table{font-size:12.5px}.admin-table th:nth-child(3),.admin-table td:nth-child(3){display:none}}
+
+
+/* ---------- Administração / Configurações ---------- */
+.pill[class*="sector-"]{background:var(--grey-bg);color:var(--muted)}
+.admin-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0 6px}
+.admin-tabs button{border:1px solid var(--line);background:var(--panel-2);color:var(--muted);border-radius:999px;padding:7px 12px;font-weight:700;font-size:12.5px}
+.admin-tabs button[aria-pressed="true"]{background:var(--navy);border-color:var(--navy);color:#fff}
+.admin-tabs .badge{background:var(--amber);color:#fff;border-radius:999px;padding:0 6px;font-size:11px;margin-left:4px}
+.admin-form{display:grid;grid-template-columns:1fr 1fr;gap:10px;background:var(--panel-2);border:1px solid var(--line);border-radius:14px;padding:14px;margin:10px 0 14px}
+.admin-form label{font-size:12.5px;font-weight:700;color:var(--muted);display:grid;gap:5px}
+.admin-form .full{grid-column:1/-1}
+.admin-form input,.admin-form select,.admin-form textarea{border:1px solid var(--line);border-radius:11px;background:var(--panel);color:var(--ink);padding:10px 12px;font:inherit;font-weight:500;width:100%}
+.admin-form textarea{resize:vertical;min-height:74px}
+.chip-row{display:flex;gap:6px;flex-wrap:wrap}
+.toggle-chip{border:1px solid var(--line);background:var(--panel);color:var(--muted);border-radius:999px;padding:6px 11px;font-size:12px;font-weight:700}
+.toggle-chip[aria-pressed="true"]{background:var(--green);border-color:var(--green);color:#fff}
+.user-row{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:9px;background:var(--panel)}
+.user-row.inactive{opacity:.55}
+.user-row.pending{border-color:color-mix(in srgb,var(--amber) 55%,var(--line));background:var(--amber-bg)}
+.user-head{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap}
+.user-head b{font-family:Archivo,sans-serif}
+.user-head span{display:block;font-size:12.5px;color:var(--muted)}
+.user-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px;align-items:center}
+.user-actions .btn{padding:7px 11px;font-size:12.5px}
+.user-actions select{border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);padding:8px;font:inherit;font-weight:600;font-size:12.5px}
+.status-tag{margin-left:auto;font-size:11px;font-weight:800;padding:4px 9px;border-radius:999px;background:var(--green-soft);color:var(--green)}
+.status-tag.off{background:var(--grey-bg);color:var(--muted)}
+.status-tag.wait{background:var(--amber);color:#fff}
+.list-row{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;background:var(--panel)}
+.list-row p{margin:0;flex:1;font-size:13.5px}
+.list-row input{flex:1;border:1px solid var(--line);border-radius:10px;background:var(--panel-2);color:var(--ink);padding:9px 11px;font:inherit;font-weight:600;min-width:0}
+.danger-btn{border:1px solid color-mix(in srgb,var(--red) 45%,var(--line));background:var(--panel);color:var(--red);border-radius:10px;font-weight:700;padding:7px 11px;font-size:12.5px}
+@media (max-width:640px){.admin-form{grid-template-columns:1fr}}
+
+/* ---------- Login / criar conta / aguardando aprovação ---------- */
+.login-screen{position:fixed;inset:0;z-index:80;display:none;place-items:center;padding:18px;overflow-y:auto;
+  background:linear-gradient(150deg,var(--navy) 0%,var(--navy-2) 62%,#14532d 130%)}
+.login-screen.open{display:grid}
+.login-card{background:var(--panel);color:var(--ink);border-radius:22px;box-shadow:var(--shadow);width:min(460px,100%);padding:28px 26px;margin:auto}
+.login-brand{display:flex;gap:12px;align-items:center;margin-bottom:18px}
+.login-brand .brand-logo{width:46px;height:46px}
+.login-brand h2{font-family:Archivo,sans-serif;margin:0;font-size:21px;line-height:1.15}
+.login-brand p{margin:2px 0 0;color:var(--muted);font-size:13px}
+.login-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--panel-2);border:1px solid var(--line);border-radius:13px;padding:5px;margin-bottom:18px}
+.login-tabs button{border:0;background:none;border-radius:9px;font-weight:800;color:var(--muted);padding:9px}
+.login-tabs button[aria-pressed="true"]{background:var(--navy);color:#fff}
+.login-form{display:grid;gap:12px}
+[hidden]{display:none!important}
+.login-form label{font-size:13px;font-weight:700;color:var(--muted);display:grid;gap:5px}
+.login-form input,.login-form select{border:1px solid var(--line);border-radius:12px;background:var(--panel-2);color:var(--ink);padding:12px 13px;font:inherit;width:100%}
+.login-form input:focus,.login-form select:focus{outline:none;border-color:var(--green);background:var(--panel)}
+.login-submit{background:var(--green);border:0;color:#fff;border-radius:13px;font-weight:800;padding:13px;font-size:15px;margin-top:4px}
+.login-note{font-size:12.5px;color:var(--muted);margin:14px 0 0;text-align:center;line-height:1.5}
+.waiting-box{text-align:center;padding:8px 2px 2px}
+.waiting-icon{width:64px;height:64px;border-radius:50%;background:var(--amber-bg);color:var(--amber);display:grid;place-items:center;margin:4px auto 14px}
+.waiting-box h3{font-family:Archivo,sans-serif;font-size:20px;margin:0 0 8px}
+.waiting-box p{color:var(--muted);font-size:14px;margin:0 0 12px;line-height:1.55}
+.waiting-summary{background:var(--panel-2);border:1px solid var(--line);border-radius:14px;padding:12px 14px;text-align:left;font-size:13.5px;margin-bottom:16px}
+.waiting-summary div{display:flex;justify-content:space-between;gap:14px;padding:4px 0}
+.waiting-summary span{color:var(--muted)} .waiting-summary b{text-align:right}
+.login-reuse{display:flex;gap:11px;align-items:flex-start;background:var(--blue-bg);border:1px solid color-mix(in srgb,var(--blue) 30%,var(--line));border-radius:14px;padding:12px 14px;margin-bottom:16px;font-size:13px;color:var(--ink);line-height:1.45}
+.login-reuse svg{color:var(--blue);margin-top:1px}
+.login-reuse b{display:block;font-size:13.5px}
+.login-reuse span{color:var(--muted)}
+.account-choice{display:grid;gap:8px}
+.account-choice label{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:13px;padding:11px 13px;cursor:pointer;background:var(--panel-2);font-weight:600;color:var(--ink)}
+.account-choice label:has(input:checked){border-color:var(--green);background:var(--green-soft)}
+.account-choice input{width:auto;margin-top:3px;accent-color:var(--green)}
+.account-choice small{display:block;font-weight:500;color:var(--muted);margin-top:2px;line-height:1.4}
+.source-tag{font-size:11px;font-weight:800;padding:4px 9px;border-radius:999px;background:var(--blue-bg);color:var(--blue);white-space:nowrap}
+.source-tag.new{background:var(--grey-bg);color:var(--muted)}
+.name-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media (max-width:480px){.name-grid{grid-template-columns:1fr}}
+.wa-preview{margin-bottom:10px;background:var(--chat-bg);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.wa-preview>span{display:block;font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin-bottom:7px}
+.wa-bubble{background:var(--bubble-me);border-radius:12px;border-top-right-radius:4px;padding:9px 12px;font-size:14px;max-width:92%;box-shadow:0 1px 2px rgba(11,35,64,.13);white-space:pre-wrap;word-break:break-word}
+.wa-bubble .sig{font-weight:800}
+.signature-note{font-size:12.5px;color:var(--muted);margin:8px 0 0}
+.password-feedback{font-size:12.5px;font-weight:700;margin:-4px 0 0;display:none}
+.password-feedback.show{display:block}
+.password-feedback.ok{color:var(--green)} .password-feedback.err{color:var(--red)}
+.login-form input.field-ok{border-color:var(--green)!important}
+.login-form input.field-err{border-color:var(--red)!important}
+.forgot-link{background:none;border:0;color:var(--blue);font-weight:700;font-size:13.5px;padding:2px;justify-self:end}
+.temp-badge{display:inline-flex;gap:6px;align-items:center;background:var(--amber-bg);color:var(--amber);font-weight:800;font-size:12px;border-radius:999px;padding:5px 10px}
+.success-box{background:var(--green-soft);border:1px solid color-mix(in srgb,var(--green) 45%,var(--line));border-radius:14px;padding:12px 14px;font-size:13.5px;margin-bottom:14px}
+.only-profile{border:1px dashed color-mix(in srgb,var(--green) 55%,var(--line));background:var(--green-soft);border-radius:14px;padding:12px 14px;font-size:13.5px;margin-bottom:12px}
+
+/* ---------- Celular: padrão de app de mensagens ---------- */
+@media (max-width:760px){
+  body{overflow-x:hidden}
+  .app,.sidebar{min-width:0}
+
+  /* Cabeçalho compacto, uma faixa só */
+  .brand{padding:10px 14px 9px}
+  .brand-deco::after{width:84px;height:84px;border-width:15px;right:-26px;top:-34px}
+  .brand-row{gap:9px}
+  .brand-logo{width:34px;height:34px}
+  .brand h1{font-size:16.5px;white-space:nowrap}
+  .brand p{font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .proto-badge{font-size:10px;padding:4px 7px}
+  .channel{margin-top:7px;font-size:11.5px;gap:6px}
+  .dot{width:8px;height:8px}
+  .who-badge{margin-left:auto;font-size:10.5px;padding:2px 7px}
+
+  /* Seletor de fila em pílula, sem texto explicativo */
+  .view-switch{margin:10px 12px 0;padding:4px;gap:4px;background:var(--panel-2);
+    border:1px solid var(--line);border-radius:999px}
+  .view-switch button{border:0;background:transparent;border-radius:999px;padding:7px 6px;
+    font-size:13px;min-height:36px}
+  .view-switch button small{display:none}
+  .view-note{display:none}
+  .flow-strip{margin:8px 12px 0;padding:7px 10px;font-size:11.5px;border-radius:11px}
+  #adminSummary{display:none}
+
+  /* Setores em chips numa linha rolável */
+  .sector-filters{flex-wrap:nowrap;overflow-x:auto;padding:9px 12px 0;scrollbar-width:none}
+  .sector-filters::-webkit-scrollbar,.filters::-webkit-scrollbar,.quick::-webkit-scrollbar{display:none}
+  .sector-chip{flex:none}
+
+  /* Indicadores numa faixa fina única */
+  .stats{padding:9px 12px 0;gap:6px}
+  .stat{display:flex;align-items:baseline;gap:6px;padding:6px 9px;border-radius:10px;min-width:0}
+  .stat b{font-size:16px}
+  .stat span{font-size:10.5px;line-height:1.15}
+
+  /* Busca compacta arredondada */
+  .search-wrap{padding:9px 12px 0}
+  .search-wrap svg{left:25px;top:20px;transform:none}
+  .search{height:40px;border-radius:999px;padding:0 14px 0 38px;font-size:14.5px}
+
+  /* Filtros em chips, uma linha com rolagem horizontal */
+  .filters{flex-wrap:nowrap;overflow-x:auto;padding:9px 12px;scrollbar-width:none}
+  .filter{flex:none;padding:6px 11px;font-size:12.5px;min-height:34px}
+
+  /* Lista de conversas ocupando o restante da tela */
+  .conv{grid-template-columns:52px minmax(0,1fr) auto;gap:11px;padding:10px 14px 10px 12px}
+  .conv .avatar{width:52px;height:52px;font-size:17px}
+  .conv-name{font-size:16px}
+  .conv-biz{font-size:12px}
+  .conv-preview{-webkit-line-clamp:1;font-size:13.5px}
+  .conv-meta{margin-top:5px;gap:5px}
+  .pill{font-size:10.5px;padding:2px 7px}
+  .conv-meta .tag{display:none}
+  .conv-side{gap:4px}
+  .conv-side .icon-btn{width:30px;height:30px;min-height:30px;border-radius:8px}
+
+  /* Engrenagem de configurações: só o ícone, com selo de pendências */
+  .settings-wrap{margin-left:0}
+  .settings-btn{padding:6px 8px}
+  .settings-btn .settings-label{display:none}
+  .settings-btn .pending-badge{position:absolute;top:-7px;right:-7px;border:2px solid var(--navy)}
+
+  /* Conversa em tela cheia, cabeçalho compacto do contato */
+  .chat-head{padding:8px 10px;gap:8px;flex-wrap:nowrap}
+  .chat-head .avatar{width:40px;height:40px;font-size:14px}
+  .head-id h2{font-size:16px}
+  .head-id p{font-size:12px}
+  .head-actions{gap:6px;flex:none;flex-wrap:nowrap}
+  .head-actions .btn{padding:8px 10px;min-height:38px}
+  .head-actions .btn .btn-label{display:none}
+  .back-btn{width:36px;height:36px;min-height:36px}
+  .control-strip{padding:7px 12px;font-size:12.5px;gap:7px}
+  .control-strip .spacer{display:none}
+  .messages{padding:14px 12px 10px;gap:7px}
+  .msg{max-width:84%;font-size:14.5px;padding:8px 11px 6px;border-radius:12px}
+  .msg.client{border-top-left-radius:3px}
+  .msg.elma,.msg.human{border-top-right-radius:3px}
+
+  /* Caixa de digitar fixa embaixo, com botão de enviar */
+  .composer-zone{padding:8px 10px 9px}
+  .quick{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-bottom:8px;padding-bottom:2px}
+  .quick button{flex:none;max-width:78vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .wa-preview{padding:8px 10px;margin-bottom:8px}
+  .wa-bubble{font-size:13.5px}
+  .composer{gap:8px}
+  .composer textarea{border-radius:24px;padding:11px 15px;min-height:44px}
+  .send-btn{width:44px;height:44px}
+  .composer-hint{display:none}
+  .locked-box{padding:11px 12px;gap:9px}
+  .locked-box p{min-width:0;font-size:13px}
+  .locked-box .btn{flex:1;justify-content:center}
+
+  .details{padding:16px}
+  .modal{padding:20px}
+  .login-screen{padding:12px}
+  .login-card{padding:22px 18px;border-radius:18px}
+}
+
+/* ---------- Celular compacto: ver mais conversas na tela ---------- */
+@media (max-width:760px){
+  body{font-size:13.5px;line-height:1.35}
+  button{min-height:30px}
+
+  /* Cabeçalho bem mais baixo */
+  .brand{padding:7px 12px 7px}
+  .brand-row{gap:8px}
+  .brand-logo{width:28px;height:28px}
+  .brand h1{font-size:15px}
+  .brand p{font-size:10.5px;margin-top:0}
+  .proto-badge{font-size:9px;padding:3px 6px}
+  .channel{margin-top:5px;font-size:10.5px;gap:5px;flex-wrap:wrap;row-gap:3px}
+  .dot{width:7px;height:7px;box-shadow:0 0 0 3px rgba(46,224,111,.18)}
+  .who-badge{font-size:9.5px;padding:1px 6px}
+
+  /* Abas RH / ELMA */
+  .view-switch{margin:7px 10px 0;padding:3px}
+  .view-switch button{padding:4px 6px;font-size:12px;min-height:30px}
+  .view-switch button .tab-badge{min-width:17px;height:17px;padding:0 5px;margin-left:4px;font-size:10px}
+
+  /* Aviso do fluxo em fonte menor */
+  .flow-strip{margin:6px 10px 0;padding:6px 9px;font-size:10.5px;line-height:1.32;gap:6px;border-radius:9px}
+  .flow-strip svg{width:14px;height:14px}
+
+  /* Setores, indicadores, busca e filtros: faixas finas */
+  .sector-filters{padding:6px 10px 0;gap:5px}
+  .sector-chip{padding:3px 8px;font-size:11px;min-height:26px;gap:4px}
+  .sector-chip .n{font-size:10px;padding:0 5px}
+  .sector-dot{width:6px;height:6px}
+  .stats{padding:6px 10px 0;gap:5px}
+  .stat{padding:4px 7px;border-radius:8px;gap:5px}
+  .stat b{font-size:14px}
+  .stat span{font-size:9.5px}
+  .search-wrap{padding:6px 10px 0}
+  .search-wrap svg{left:22px;top:15px;width:15px;height:15px}
+  .search{height:34px;padding:0 12px 0 33px;font-size:13px}
+  .filters{padding:6px 10px;gap:5px}
+  .filter{padding:3px 9px;font-size:11.5px;min-height:27px;gap:4px}
+  .filter .n{font-size:10px;padding:0 5px}
+
+  /* Conversas: avatar e textos menores, mais itens por tela */
+  .conv{grid-template-columns:40px minmax(0,1fr) auto;gap:9px;padding:7px 11px 7px 10px}
+  .conv .avatar{width:40px;height:40px;font-size:14px}
+  .avatar .presence{width:10px;height:10px}
+  .conv-name{font-size:14.5px}
+  .conv-time{font-size:10.5px}
+  .conv-biz{font-size:11px}
+  .conv-preview{font-size:12.5px;margin-top:1px}
+  .conv-meta{margin-top:3px;gap:4px}
+  .pill{font-size:9.5px;padding:1px 6px;gap:4px}
+  .conv-side{gap:3px}
+  .unread-badge{min-width:18px;height:18px;font-size:10.5px;padding:0 5px}
+  .conv-side .icon-btn{width:26px;height:26px;min-height:26px;border-radius:7px}
+  .conv-side .icon-btn svg{width:15px;height:15px}
+  .empty-list{padding:26px 18px}
+
+  .settings-btn{padding:5px 7px;min-height:30px}
+  .settings-btn svg{width:16px;height:16px}
+  .settings-item{padding:8px 10px;font-size:13px}
+
+  /* Conversa aberta compacta */
+  .chat-head{padding:6px 9px;gap:7px}
+  .chat-head .avatar{width:34px;height:34px;font-size:12.5px}
+  .head-id h2{font-size:14.5px}
+  .head-id p{font-size:11px;margin-top:0}
+  .head-actions{gap:5px}
+  .head-actions .btn{padding:6px 8px;min-height:32px;font-size:12.5px;border-radius:9px}
+  .back-btn{width:32px;height:32px;min-height:32px}
+  .control-strip{padding:5px 10px;font-size:11.5px;gap:6px}
+  .control-strip .timer{font-size:11px}
+  .messages{padding:10px 10px 8px;gap:5px;background-size:18px 18px}
+  .day-chip{font-size:10.5px;padding:3px 9px;margin-bottom:5px}
+  .msg{max-width:86%;font-size:13.5px;padding:6px 9px 5px;border-radius:11px}
+  .msg .author{font-size:10.5px;margin-bottom:2px}
+  .msg .meta{font-size:9.5px;margin-top:2px}
+  .msg.system{font-size:11px;padding:4px 10px}
+  .composer-zone{padding:6px 9px 7px}
+  .quick{gap:5px;margin-bottom:6px}
+  .quick button{padding:4px 9px;font-size:11px;min-height:27px}
+  .wa-preview{padding:6px 8px;margin-bottom:6px;border-radius:11px}
+  .wa-preview>span{font-size:9.5px;margin-bottom:4px}
+  .wa-bubble{font-size:12.5px;padding:6px 9px}
+  .composer{gap:7px}
+  .composer textarea{padding:9px 13px;min-height:38px;font-size:13.5px;border-radius:20px}
+  .send-btn{width:38px;height:38px}
+  .send-btn svg{width:17px;height:17px}
+  .locked-box{padding:8px 10px;gap:7px;border-radius:11px}
+  .locked-box p{font-size:12px}
+  .locked-box .btn{padding:6px 10px;font-size:12.5px}
+
+  /* Detalhes, modais e login */
+  .details{padding:12px}
+  .details h3{font-size:11.5px;margin:14px 0 7px}
+  .detail-card{padding:11px}
+  .detail-card .avatar{width:48px;height:48px;font-size:17px;margin-bottom:6px}
+  .detail-card b{font-size:15px}
+  .kv{font-size:12.5px;gap:6px 10px}
+  .timeline li{font-size:12px;padding-bottom:10px}
+  .modal{padding:16px;border-radius:16px}
+  .modal h2{font-size:17px}
+  .modal p{font-size:13px;margin-bottom:10px}
+  .login-card{padding:18px 15px}
+  .login-brand{margin-bottom:12px;gap:9px}
+  .login-brand .brand-logo{width:38px;height:38px}
+  .login-brand h2{font-size:18px}
+  .login-brand p{font-size:12px}
+  .login-reuse{padding:9px 11px;font-size:12px;margin-bottom:12px}
+  .login-tabs{margin-bottom:12px;padding:4px}
+  .login-tabs button{padding:7px;font-size:13.5px}
+  .login-form{gap:9px}
+  .login-form label{font-size:12px}
+  .login-form input,.login-form select{padding:9px 11px;border-radius:10px}
+  .login-submit{padding:11px;font-size:14px;border-radius:11px}
+  .login-note{font-size:11.5px;margin-top:10px}
+}
+@media (max-width:380px){
+  .proto-badge{display:none}
+  .conv{grid-template-columns:36px minmax(0,1fr) auto;gap:8px}
+  .conv .avatar{width:36px;height:36px;font-size:13px}
+  .brand h1{font-size:14px}
+  .stat span{font-size:9px}
+}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+
+  <!-- ===== Lista de chamados ===== -->
+  <aside class="sidebar" aria-label="Lista de conversas">
+    <div class="brand">
+      <span class="brand-deco" aria-hidden="true"></span>
+      <div class="brand-row">
+        <svg class="brand-logo" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><defs><linearGradient id="elmaLogoGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1cab52"/><stop offset="1" stop-color="#0e7a37"/></linearGradient></defs><rect x="2" y="2" width="44" height="44" rx="12.5" fill="url(#elmaLogoGrad)"/><path d="M18 13h12a6 6 0 0 1 6 6v5a6 6 0 0 1-6 6h-7l-7 6v-6h2a6 6 0 0 1-6-6v-5a6 6 0 0 1 6-6z" fill="#fff"/><g fill="#0b2340"><rect x="18.5" y="15.8" width="3" height="11.4" rx="1.5"/><rect x="18.5" y="15.8" width="11" height="3" rx="1.5"/><rect x="18.5" y="20" width="8.6" height="3" rx="1.5"/><rect x="18.5" y="24.2" width="11" height="3" rx="1.5"/></g><circle cx="39" cy="9" r="4.4" fill="#d7263d" stroke="#fff" stroke-width="2.4"/></svg>
+        <div>
+          <h1>ELMA · Atendimento</h1>
+          <p>Chamados do WhatsApp da PRIME</p>
+        </div>
+        <span class="proto-badge">Protótipo</span>
+        <div class="settings-wrap">
+          <button class="settings-btn" id="settingsBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="settingsMenu" title="Configurações: cadastros, setores e sair do sistema">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <span class="settings-label">Cadastros</span>
+            <span class="pending-badge" id="settingsPendingBadge" hidden></span>
+          </button>
+          <div class="settings-menu" id="settingsMenu" role="menu" aria-label="Configurações">
+            <div class="settings-menu-head"><b>Configurações</b><span>Daniel · RH · Administrador</span></div>
+            <button class="settings-item" type="button" role="menuitem" data-settings-tab="users">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+              <span>Cadastros / Usuários<small>Aprovar solicitações e direcionar o setor</small></span>
+              <span class="menu-badge" id="cadastrosPendingBadge" hidden></span>
+            </button>
+            <button class="settings-item" type="button" role="menuitem" data-settings-tab="sectors">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 9 4.9-9 4.9-9-4.9L12 2z"/><path d="m3 11.9 9 4.9 9-4.9"/><path d="m3 16.9 9 4.9 9-4.9"/></svg>
+              <span>Setores<small>Filas de atendimento do painel</small></span>
+            </button>
+            <button class="settings-item" type="button" role="menuitem" data-settings-tab="quick">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5L13 2z"/></svg>
+              <span>Respostas rápidas<small>Atalhos de quem atende</small></span>
+            </button>
+            <button class="settings-item" type="button" role="menuitem" data-settings-tab="messages">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+              <span>Mensagem e tempos<small>Encerramento e retorno à ELMA</small></span>
+            </button>
+            <button class="settings-item" type="button" role="menuitem" data-settings-tab="routing">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="19" r="3"/><circle cx="18" cy="5" r="3"/><path d="M9 19h6.5a3.5 3.5 0 0 0 0-7h-7a3.5 3.5 0 0 1 0-7H15"/></svg>
+              <span>Direcionamento<small>Regras de triagem por assunto</small></span>
+            </button>
+            <button class="settings-item" type="button" role="menuitem" data-settings-tab="overview">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/></svg>
+              <span>Resumo<small>Quem assumiu o quê e indicadores</small></span>
+            </button>
+            <div class="settings-sep" aria-hidden="true"></div>
+            <button class="settings-item" id="simulateBtn" type="button" role="menuitem">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+              <span>Simular mensagem<small>Só para testar o fluxo</small></span>
+              <span class="test-tag">Teste</span>
+            </button>
+            <div class="settings-sep" aria-hidden="true"></div>
+            <button class="settings-item danger" id="logoutBtn" type="button" role="menuitem">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
+              <span>Sair do sistema<small>Voltar à tela de login</small></span>
+            </button>
+          </div>
+        </div>
+      </div>
+      <div class="channel">
+        <span class="dot" aria-hidden="true"></span>
+        <span>Canal <b>WAHA · número da ELMA</b></span>
+        <span class="who-badge" title="Seu perfil: setor RH com papel de administrador dos fluxos">Daniel · RH · Administrador</span>
+      </div>
+    </div>
+
+    <div class="view-switch" role="tablist" aria-label="Abas principais do painel">
+      <button type="button" role="tab" id="viewRhBtn" aria-pressed="false" aria-selected="false">RH<span class="tab-badge" id="rhTabBadge"></span><small>minha fila · colaboradores</small></button>
+      <button type="button" role="tab" id="viewAllBtn" aria-pressed="true" aria-selected="true">ELMA · Triagens<span class="tab-badge" id="elmaTabBadge"></span><small>todos os atendimentos · admin</small></button>
+    </div>
+    <p class="view-note" id="viewNote"></p>
+    <div class="flow-strip" id="flowStrip" aria-label="Como funciona o novo fluxo de atendimento"></div>
+    <div class="sector-filters" id="sectorFilters" aria-label="Filtrar por setor"></div>
+    <div id="adminSummary"></div>
+    <div class="stats" id="stats" aria-label="Resumo da fila"></div>
+
+    <div class="search-wrap">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input class="search" id="search" type="search" placeholder="Buscar cliente, empresa ou telefone…" aria-label="Buscar conversa">
+    </div>
+
+    <nav class="filters" id="filters" aria-label="Filtrar conversas"></nav>
+
+    <div class="conv-list" id="convList" role="list"></div>
+
+  </aside>
+
+  <!-- ===== Conversa ===== -->
+  <main class="chat" aria-label="Conversa aberta">
+    <header class="chat-head" id="chatHead"></header>
+    <div class="control-strip" id="controlStrip"></div>
+    <div class="messages" id="messages" aria-live="polite"></div>
+    <div class="composer-zone" id="composerZone"></div>
+  </main>
+
+  <!-- ===== Detalhes ===== -->
+  <aside class="details" id="details" aria-label="Detalhes do chamado"></aside>
+</div>
+
+<!-- ===== Modal: encerrar atendimento humano ===== -->
+<div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+  <div class="modal">
+    <h2 id="modalTitle">Encerrar atendimento humano?</h2>
+    <p>A conversa volta para a ELMA, que retoma as respostas automáticas neste chamado. O cliente recebe esta mensagem pelo WhatsApp:</p>
+    <div class="preview" id="closingPreviewBox">
+      <div class="author">ELMA · PRIME</div>
+      <span id="closingPreview">Atendimento humano encerrado. Se precisar de algo mais, é só chamar por aqui que eu continuo te ajudando.</span>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" id="modalCancel" type="button">Continuar atendendo</button>
+      <button class="btn primary" id="modalConfirm" type="button">Confirmar encerramento</button>
+    </div>
+  </div>
+</div>
+
+
+
+<div class="login-screen open" id="loginScreen" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+  <div class="login-card">
+    <div class="login-brand">
+      <svg class="brand-logo" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><defs><linearGradient id="elmaLogoGradLogin" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1cab52"/><stop offset="1" stop-color="#0e7a37"/></linearGradient></defs><rect x="2" y="2" width="44" height="44" rx="12.5" fill="url(#elmaLogoGradLogin)"/><path d="M18 13h12a6 6 0 0 1 6 6v5a6 6 0 0 1-6 6h-7l-7 6v-6h2a6 6 0 0 1-6-6v-5a6 6 0 0 1 6-6z" fill="#fff"/><g fill="#0b2340"><rect x="18.5" y="15.8" width="3" height="11.4" rx="1.5"/><rect x="18.5" y="15.8" width="11" height="3" rx="1.5"/><rect x="18.5" y="20" width="8.6" height="3" rx="1.5"/><rect x="18.5" y="24.2" width="11" height="3" rx="1.5"/></g><circle cx="39" cy="9" r="4.4" fill="#d7263d" stroke="#fff" stroke-width="2.4"/></svg>
+      <div><h2 id="loginTitle">ELMA · Atendimento</h2><p>Painel de chamados do WhatsApp da PRIME</p></div>
+    </div>
+    <div id="loginMain">
+      <div class="login-reuse">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+        <div><b>Use o mesmo login do sistema do RH</b>
+        <span>Mesmo e-mail e mesma senha — sem criar outra conta. O setor e o papel aqui no painel são definidos à parte e não mudam suas permissões no RH.</span></div>
+      </div>
+      <div class="login-tabs" role="group" aria-label="Entrar ou solicitar acesso">
+        <button type="button" id="tabLogin" aria-pressed="true">Entrar</button>
+        <button type="button" id="tabSignup" aria-pressed="false">Solicitar acesso</button>
+      </div>
+      <div class="success-box" id="loginSuccess" hidden><b>Senha redefinida.</b> Entre com a nova senha. Por segurança, as outras sessões foram encerradas.</div>
+      <form class="login-form" id="loginForm">
+        <label>E-mail do sistema do RH<input type="email" id="loginEmail" value="danielcezar@primedistribuicaoba.com.br" required autocomplete="email"></label>
+        <label>Senha do sistema do RH<input type="password" id="loginPassword" placeholder="Sua senha" required autocomplete="current-password"></label>
+        <button class="forgot-link" type="button" id="forgotLink">Esqueci minha senha</button>
+        <button class="login-submit" type="submit">Entrar no painel</button>
+        <p class="login-note">Etapas 1 e 2: configurações salvas no banco e fila real do WhatsApp da ELMA, <b>somente leitura</b> — responder pelo painel entra na etapa 3.</p>
+      </form>
+      <form class="login-form" id="signupForm" hidden>
+        <div class="account-choice" role="radiogroup" aria-label="Você já tem acesso ao sistema do RH?">
+          <label><input type="radio" name="accountOrigin" value="rh" checked>
+            <span>Já tenho acesso ao sistema do RH<small>Reaproveito meu login do RH e solicito a liberação aqui no painel.</small></span></label>
+          <label><input type="radio" name="accountOrigin" value="new">
+            <span>Ainda não tenho acesso ao RH<small>Crio uma conta para o painel e aguardo aprovação. Isso <b>não</b> libera o sistema do RH automaticamente.</small></span></label>
+        </div>
+        <div class="name-grid">
+          <label>Primeiro nome<input type="text" id="signupFirstName" placeholder="Ex.: Ana" required autocomplete="given-name"></label>
+          <label>Sobrenome<input type="text" id="signupLastName" placeholder="Ex.: Paula Santos" required autocomplete="family-name"></label>
+        </div>
+        <p class="signature-note" style="margin:-4px 0 0">É esse nome que assina suas respostas no painel: <b id="signupSignaturePreview">*Primeiro nome Sobrenome:*</b> seguido da mensagem. O setor você não escolhe aqui — quem direciona é o Daniel, ao aprovar seu cadastro.</p>
+        <label>E-mail<input type="email" id="signupEmail" placeholder="nome@primedistribuicaoba.com.br" required autocomplete="email"></label>
+        <label>WhatsApp<input type="tel" id="signupWhatsapp" placeholder="(73) 99999-9999" required autocomplete="tel" inputmode="tel"></label>
+        <label id="signupPasswordWrap">Senha<input type="password" id="signupPassword" placeholder="Crie uma senha" minlength="6" required autocomplete="new-password"></label>
+        <label>Confirmar senha<input type="password" id="signupPasswordConfirm" placeholder="Repita a senha" minlength="6" required autocomplete="new-password"></label>
+        <p class="password-feedback" id="signupPasswordFeedback" aria-live="polite"></p>
+        <button class="login-submit" type="submit" id="signupSubmit">Solicitar liberação no painel</button>
+        <p class="login-note" id="signupNote">Seu login do RH continua o mesmo. Você <b>só acessa as conversas depois que o Daniel aprovar</b> e direcionar você para o setor pelo qual ficará responsável.</p>
+      </form>
+    </div>
+    <div id="waitingMain" hidden>
+      <div class="waiting-box">
+        <div class="waiting-icon"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
+        <h3>Aguardando aprovação</h3>
+        <p id="waitingText">Sua solicitação foi registrada, mas você ainda <b>não tem acesso às conversas</b>. O administrador (Daniel) precisa aprovar e confirmar seu setor e papel no painel.</p>
+        <div class="waiting-summary" id="waitingSummary"></div>
+        <button class="login-submit" type="button" id="waitingBack" style="width:100%">Voltar ao login</button>
+        <p class="login-note">Para testar o outro lado no protótipo: volte ao login, entre como Daniel e aprove a solicitação no <b>ícone de engrenagem no topo → Cadastros / Usuários</b>.</p>
+      </div>
+    </div>
+    <div id="forgotMain" hidden>
+      <h3 style="font-family:Archivo,sans-serif;font-size:20px;margin:0 0 8px">Esqueci minha senha</h3>
+      <p style="color:var(--muted);font-size:14px;margin:0 0 16px">Informe o e-mail do seu cadastro. Enviaremos um <b>link temporário, de uso único</b>, para você criar uma nova senha.</p>
+      <form class="login-form" id="forgotForm">
+        <label>E-mail<input type="email" id="forgotEmail" placeholder="nome@primedistribuicaoba.com.br" required autocomplete="email"></label>
+        <span class="temp-badge">Link temporário · expira e só pode ser usado uma vez</span>
+        <button class="login-submit" type="submit">Enviar link de redefinição</button>
+        <button class="forgot-link" type="button" id="forgotBack" style="justify-self:center">Voltar ao login</button>
+      </form>
+    </div>
+    <div id="forgotSentMain" hidden>
+      <div class="waiting-box">
+        <div class="waiting-icon" style="background:var(--green-soft);color:var(--green)"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m4 12.5 5 5L20 6.5"/></svg></div>
+        <h3>Link enviado</h3>
+        <p>Se houver um cadastro com <b id="forgotSentEmail"></b>, o link de redefinição já está a caminho. Confira também o spam.</p>
+        <p><span class="temp-badge">Link temporário · uso único · não compartilhe</span></p>
+        <button class="login-submit" type="button" id="forgotOpenLink" style="width:100%">Abrir o link recebido (protótipo)</button>
+        <p class="login-note">No painel real, esse botão não existe: a pessoa clica no link que chegou no e-mail.</p>
+        <button class="forgot-link" type="button" id="forgotSentBack">Voltar ao login</button>
+      </div>
+    </div>
+    <div id="resetMain" hidden>
+      <h3 style="font-family:Archivo,sans-serif;font-size:20px;margin:0 0 8px">Criar nova senha</h3>
+      <p style="color:var(--muted);font-size:14px;margin:0 0 12px">Você abriu o link temporário de redefinição. Ao salvar, <b>as outras sessões serão encerradas</b> e será preciso entrar de novo nos outros dispositivos.</p>
+      <p style="margin:0 0 16px"><span class="temp-badge">Link temporário · depois de usar, ele deixa de valer</span></p>
+      <form class="login-form" id="resetForm">
+        <label>Nova senha<input type="password" id="resetPassword" placeholder="Crie a nova senha" minlength="6" required autocomplete="new-password"></label>
+        <label>Confirmar nova senha<input type="password" id="resetPasswordConfirm" placeholder="Repita a nova senha" minlength="6" required autocomplete="new-password"></label>
+        <p class="password-feedback" id="resetPasswordFeedback" aria-live="polite"></p>
+        <button class="login-submit" type="submit">Salvar nova senha e voltar ao login</button>
+        <button class="forgot-link" type="button" id="resetBack" style="justify-self:center">Cancelar e voltar ao login</button>
+      </form>
+    </div>
+  </div>
+</div>
+<div class="overlay" id="adminOverlay" role="dialog" aria-modal="true" aria-labelledby="adminTitle">
+  <div class="modal wide">
+    <h2 id="adminTitle">Administração / Configurações</h2>
+    <p>Por enquanto existe <b>só o seu perfil</b>, Daniel — <b>RH + Administrador</b>. Nenhum outro usuário está pré-configurado: os próximos se cadastram pela tela de login e você aprova aqui, direcionando cada um para o setor pelo qual ficará responsável. Os setores aparecem só como opções para esse direcionamento. O login é o mesmo do sistema do RH; aprovar aqui libera <b>só o painel</b> — setor e papel do painel ficam separados das permissões do RH. Protótipo com dados de exemplo — nada é salvo ou enviado de verdade.</p>
+    <div id="adminContent"></div>
+    <div class="modal-actions"><button class="btn primary" id="adminClose" type="button">Fechar</button></div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+"use strict";
+
+/* Dados de exemplo do protótipo — nenhum cliente real, nenhum envio real. */
+var STATUS = {
+  waiting: { label: "Aguardando humano", cls: "waiting" },
+  bot:     { label: "ELMA atendendo",    cls: "bot" },
+  "human-me":    { label: "Você assumiu", cls: "human" },
+  "human-other": { label: "Humano atendendo", cls: "human" },
+  closed:  { label: "Encerrada",         cls: "closed" }
+};
+
+var conversations = [];
+
+var SECTORS = ["RH", "Comercial", "Logística", "Financeiro"];
+var SECTOR_COLORS = { "RH": "#159947", "Comercial": "#175cd3", "Logística": "#d97706", "Financeiro": "#7c3aed" };
+/* Por enquanto só existe o perfil do Daniel. Os próximos se cadastram
+   (primeiro nome + sobrenome) e ele aprova direcionando o setor. */
+var TEAM = [
+  { firstName: "Daniel", lastName: "César", name: "Daniel César (você)", email: "danielcezar@primedistribuicaoba.com.br", whatsapp: "", sectors: ["RH"], role: "Administrador", active: true, origin: "rh" }
+];
+var pendingUsers = [];
+function originTag(origin){
+  return origin === "rh"
+    ? '<span class="source-tag">login do RH reaproveitado</span>'
+    : '<span class="source-tag new">conta nova · sem acesso ao RH</span>';
+}
+var closingMessage = "Atendimento humano encerrado. Se precisar de algo mais, é só chamar por aqui que eu continuo te ajudando.";
+var autoReturnMinutes = 15;
+var routingRules = [
+  { keyword: "férias, holerite, atestado, admissão", sector: "RH" },
+  { keyword: "pedido, preço, cadastro de cliente", sector: "Comercial" },
+  { keyword: "entrega, rota, avaria, motorista", sector: "Logística" },
+  { keyword: "boleto, pagamento, cobrança", sector: "Financeiro" }
+];
+var adminTab = "overview";
+var inviteSectors = ["RH"];
+function sectorCls(sec){ return "sector-" + sec.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,""); }
+function sectorPill(c){
+  return '<span class="pill ' + sectorCls(c.sector) + '"><span class="sector-dot" style="background:' + SECTOR_COLORS[c.sector] + '"></span>' + esc(c.sector) + "</span>";
+}
+function scopedConversations(){
+  if (state.view === "rh") return conversations.filter(function(c){ return c.sector === "RH"; });
+  /* Aba ELMA: todos os atendimentos; sub-abas = triagem (redirecionadas
+     aguardando humano) ou a fila de cada setor. */
+  if (state.sector === "triagem") return conversations.filter(function(c){ return c.status === "waiting"; });
+  if (state.sector !== "all") return conversations.filter(function(c){ return c.sector === state.sector; });
+  return conversations.slice();
+}
+
+var FILTERS = [
+  { key: "all",     label: "Todas" },
+  { key: "unread",  label: "Não lidas" },
+  { key: "waiting", label: "Aguardando humano" },
+  { key: "mine",    label: "Comigo" },
+  { key: "bot",     label: "Com a ELMA" },
+  { key: "closed",  label: "Encerradas" }
+];
+
+var state = { selectedId: "rh1", filter: "all", query: "", view: "elma", sector: "all" };
+var autoReturnSeconds = autoReturnMinutes * 60;
+
+var $ = function (id) { return document.getElementById(id); };
+var app = $("app");
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, function (c) {
+    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+  });
+}
+function initials(name) {
+  var parts = name.trim().split(/\s+/);
+  return (parts[0][0] + (parts[1] ? parts[1][0] : "")).toUpperCase();
+}
+function conv(id) {
+  for (var i = 0; i < conversations.length; i++) if (conversations[i].id === id) return conversations[i];
+  return conversations[0];
+}
+function selected() { return conv(state.selectedId); }
+function nowTime() {
+  var d = new Date();
+  return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+}
+
+var toastTimer = null;
+function toast(msg) {
+  var t = $("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { t.classList.remove("show"); }, 3200);
+}
+
+/* ---------- Ícones ---------- */
+function icon(name, size) {
+  size = size || 17;
+  var paths = {
+    mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+    mailOpen: '<path d="M21 10V8a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-2"/><path d="m3 7 9 6 9-6"/>',
+    hand: '<path d="M18 11V6.5a1.5 1.5 0 0 0-3 0V11m0-5.5v-2a1.5 1.5 0 0 0-3 0V11m0-7.5a1.5 1.5 0 0 0-3 0V12m6-1a1.5 1.5 0 0 1 3 0v3c0 4-2.5 7-7 7s-6-2-8-6l-1.6-3.6A1.6 1.6 0 0 1 4.6 9L7 11V6.5a1.5 1.5 0 0 1 3 0"/>',
+    bot: '<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 8V4m-3 0h6"/><circle cx="9" cy="14" r="1" fill="currentColor"/><circle cx="15" cy="14" r="1" fill="currentColor"/><path d="M9.5 17.5h5"/>',
+    back: '<path d="m14.5 5.5-6 6.5 6 6.5"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="8" r="0.5" fill="currentColor"/>',
+    send: '<path d="M21 3 10.5 13.5M21 3l-6.8 18-3.7-7.5L3 9.8 21 3z"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    check: '<path d="m4 12.5 5 5L20 6.5"/>',
+    phone: '<path d="M5 4h4l2 5-2.5 1.5a12 12 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A17 17 0 0 1 3 6a2 2 0 0 1 2-2z"/>'
+  };
+  return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (paths[name] || "") + "</svg>";
+}
+function ticks() {
+  return '<span class="ticks" title="Entregue"><svg width="16" height="11" viewBox="0 0 18 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m1 6 3.5 3.5L11 3"/><path d="m7.5 9.5 1 1L17 2.5"/></svg></span>';
+}
+
+/* ---------- Filtros / lista ---------- */
+function matchesFilter(c, key) {
+  if (key === "unread") return c.unread > 0;
+  if (key === "waiting") return c.status === "waiting";
+  if (key === "mine") return c.status === "human-me";
+  if (key === "bot") return c.status === "bot";
+  if (key === "closed") return c.status === "closed";
+  return true;
+}
+function visibleConversations() {
+  var q = state.query.trim().toLowerCase();
+  return scopedConversations().filter(function (c) {
+    if (!matchesFilter(c, state.filter)) return false;
+    if (!q) return true;
+    return (c.name + " " + c.business + " " + c.phone + " " + c.subject).toLowerCase().indexOf(q) !== -1;
+  });
+}
+
+function renderStats() {
+  var scope = scopedConversations();
+  var waiting = scope.filter(function (c) { return c.status === "waiting"; }).length;
+  var unreadConvs = scope.filter(function (c) { return c.unread > 0; }).length;
+  var unreadMsgs = scope.reduce(function (s, c) { return s + c.unread; }, 0);
+  var human = scope.filter(function (c) { return c.status.indexOf("human") === 0; }).length;
+  $("stats").innerHTML =
+    '<div class="stat alert"><b>' + waiting + '</b><span>aguardando humano</span></div>' +
+    '<div class="stat unread-stat"><b>' + unreadMsgs + '</b><span>não lidas · ' + unreadConvs + ' conversas</span></div>' +
+    '<div class="stat"><b>' + human + '</b><span>com humano agora</span></div>';
+}
+
+function renderFilters() {
+  $("filters").innerHTML = FILTERS.map(function (f) {
+    var n = scopedConversations().filter(function (c) { return matchesFilter(c, f.key); }).length;
+    var hot = f.key === "unread" && n > 0 ? " hot" : "";
+    return '<button type="button" class="filter" data-filter="' + f.key + '" aria-pressed="' + (state.filter === f.key) + '">' +
+      esc(f.label) + '<span class="n' + hot + '">' + n + "</span></button>";
+  }).join("");
+  Array.prototype.forEach.call($("filters").querySelectorAll("[data-filter]"), function (btn) {
+    btn.addEventListener("click", function () {
+      state.filter = btn.getAttribute("data-filter");
+      renderAll(false);
+    });
+  });
+}
+
+function statusPill(c) {
+  var s = STATUS[c.status];
+  var label = c.status === "human-other" ? "Com " + c.owner.split(" ")[0] : s.label;
+  return '<span class="pill ' + s.cls + '">' + esc(label) + "</span>";
+}
+
+function renderList() {
+  var list = visibleConversations();
+  if (!list.length) {
+    $("convList").innerHTML = '<div class="empty-list"><b>Nenhuma conversa aqui</b>' +
+      (state.filter === "unread" ? "Tudo lido por aqui. Quando chegar mensagem nova, ela aparece nesta lista."
+                                  : "Ajuste o filtro ou a busca para ver outras conversas.") + "</div>";
+    return;
+  }
+  $("convList").innerHTML = list.map(function (c) {
+    var unread = c.unread > 0;
+    return '<div class="conv' + (unread ? " unread" : "") + (c.id === state.selectedId ? " selected" : "") +
+      '" role="listitem" data-open="' + c.id + '" tabindex="0" aria-label="' + esc(c.name) +
+      (unread ? ", " + c.unread + " mensagens não lidas" : "") + '">' +
+      '<div class="avatar" style="background:' + c.color + '">' + initials(c.name) +
+        (c.status !== "closed" ? '<span class="presence"></span>' : "") + "</div>" +
+      '<div class="conv-main">' +
+        '<div class="conv-top"><span class="conv-name">' + esc(c.name) + '</span>' +
+        '<span class="conv-time">' + esc(c.time) + "</span></div>" +
+        '<div class="conv-biz">' + esc(c.business) + "</div>" +
+        '<div class="conv-preview">' + esc(c.preview) + "</div>" +
+        '<div class="conv-meta">' + sectorPill(c) + statusPill(c) + '<span class="tag">' + esc(c.subject) + "</span></div>" +
+      "</div>" +
+      '<div class="conv-side">' +
+        (unread ? '<span class="unread-badge" aria-hidden="true">' + c.unread + "</span>" : "") +
+        '<button type="button" class="icon-btn' + (unread ? " active" : "") + '" data-toggle-read="' + c.id +
+          '" title="' + (unread ? "Marcar como lida" : "Marcar como não lida") +
+          '" aria-label="' + (unread ? "Marcar conversa de " + esc(c.name) + " como lida"
+                                      : "Marcar conversa de " + esc(c.name) + " como não lida") + '">' +
+          icon(unread ? "mailOpen" : "mail", 18) + "</button>" +
+      "</div></div>";
+  }).join("");
+
+  Array.prototype.forEach.call($("convList").querySelectorAll("[data-open]"), function (row) {
+    row.addEventListener("click", function () { openConversation(row.getAttribute("data-open")); });
+    row.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openConversation(row.getAttribute("data-open")); }
+    });
+  });
+  Array.prototype.forEach.call($("convList").querySelectorAll("[data-toggle-read]"), function (btn) {
+    btn.addEventListener("click", function (e) {
+      e.stopPropagation();
+      toggleRead(conv(btn.getAttribute("data-toggle-read")), false);
+    });
+  });
+}
+
+/* ---------- Conversa ---------- */
+function renderChatHead() {
+  var c = selected();
+  var unread = c.unread > 0;
+  var mainAction = "";
+  if (c.status === "waiting" || c.status === "bot") {
+    mainAction = '<button type="button" class="btn take" id="takeBtn">' + icon("hand") +
+      '<span class="btn-label">Assumir conversa</span></button>';
+  } else if (c.status === "human-me") {
+    mainAction = '<button type="button" class="btn release" id="releaseBtn">' + icon("bot") +
+      '<span class="btn-label">Encerrar e devolver à ELMA</span></button>';
+  }
+  $("chatHead").innerHTML =
+    '<button type="button" class="icon-btn back-btn" id="backBtn" aria-label="Voltar para a lista">' + icon("back", 20) + "</button>" +
+    '<div class="avatar" style="background:' + c.color + '">' + initials(c.name) + "</div>" +
+    '<div class="head-id"><h2>' + esc(c.name) + "</h2><p>" + esc(c.business) + " · Setor " + esc(c.sector) + " · " + esc(c.phone) + "</p></div>" +
+    '<div class="head-actions">' +
+      '<button type="button" class="btn ghost-icon' + (unread ? " active" : "") + '" id="toggleReadBtn" ' +
+        'aria-pressed="' + unread + '" title="' + (unread ? "Marcar como lida" : "Marcar como não lida") + '">' +
+        icon(unread ? "mailOpen" : "mail") + '<span class="btn-label">' + (unread ? "Marcar como lida" : "Marcar como não lida") + "</span></button>" +
+      mainAction +
+      '<button type="button" class="icon-btn" id="detailsBtn" aria-label="Detalhes do chamado">' + icon("info", 20) + "</button>" +
+    "</div>";
+
+  $("backBtn").addEventListener("click", function () { app.classList.remove("chat-open"); });
+  $("toggleReadBtn").addEventListener("click", function () { toggleRead(c, true); });
+  $("detailsBtn").addEventListener("click", function () { $("details").classList.toggle("open"); });
+  var take = $("takeBtn"); if (take) take.addEventListener("click", takeOver);
+  var rel = $("releaseBtn"); if (rel) rel.addEventListener("click", function () { $("overlay").classList.add("open"); });
+}
+
+function renderStrip() {
+  var c = selected();
+  var html = "";
+  if (c.status === "bot") {
+    html = icon("bot") + "<span>A ELMA está atendendo esta conversa automaticamente.</span>" +
+      '<span class="spacer"></span><span>Assuma para responder como humano.</span>';
+  } else if (c.status === "waiting") {
+    html = icon("clock") + "<span>Cliente aguardando atendimento humano.</span>" +
+      '<span class="spacer"></span><span>Assuma para responder.</span>';
+  } else if (c.status === "human-me") {
+    html = icon("hand") + "<span>Você está no controle · ELMA pausada nesta conversa.</span>" +
+      '<span class="spacer"></span><span class="timer" id="autoReturn">volta à ELMA em ' + fmtCountdown() + " sem atividade</span>";
+  } else if (c.status === "human-other") {
+    html = icon("hand") + "<span>" + esc(c.owner) + " está atendendo · ELMA pausada nesta conversa.</span>";
+  } else {
+    html = icon("check") + "<span>Conversa encerrada. Se o cliente chamar de novo, um novo chamado é aberto.</span>";
+  }
+  var strip = $("controlStrip");
+  strip.className = "control-strip " + STATUS[c.status].cls;
+  strip.innerHTML = html;
+}
+function fmtCountdown() {
+  var m = Math.floor(autoReturnSeconds / 60), s = autoReturnSeconds % 60;
+  return String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+}
+
+function signatureOf(m) {
+  /* Toda resposta humana sai assinada no formato do WhatsApp: *Nome Sobrenome:* */
+  return "*" + (m.author || "Daniel César") + ":*";
+}
+function renderMessages() {
+  var c = selected();
+  $("messages").innerHTML = '<div class="day-chip">Hoje</div>' + c.messages.map(function (m) {
+    if (m.from === "system") {
+      return '<div class="msg system">' + esc(m.text) + " · " + esc(m.time) + "</div>";
+    }
+    var author = m.author ? '<div class="author">' + esc(m.author) + (m.from === "human" ? " · respondeu pelo painel" : "") + "</div>" : "";
+    var body = m.from === "human"
+      ? '<p><strong>' + esc(signatureOf(m)) + "</strong> " + esc(m.text) + "</p>"
+      : "<p>" + esc(m.text) + "</p>";
+    var meta = '<div class="meta">' + esc(m.time) + (m.from === "client" ? "" : ticks()) + "</div>";
+    return '<div class="msg ' + m.from + '">' + author + body + meta + "</div>";
+  }).join("");
+  var box = $("messages");
+  box.scrollTop = box.scrollHeight;
+}
+
+var QUICK = [
+  "Bom dia! Aqui é da PRIME, já estou verificando para você.",
+  "Pode me confirmar o número do pedido?",
+  "Já encaminhei para o setor responsável e te retorno ainda hoje.",
+  "Obrigado pela paciência! Mais alguma coisa?"
+];
+
+function renderComposer() {
+  var c = selected();
+  var zone = $("composerZone");
+  if (c.status === "human-me") {
+    zone.innerHTML =
+      '<div class="quick">' + QUICK.map(function (q, i) {
+        return '<button type="button" data-quick="' + i + '">' + esc(q.length > 42 ? q.slice(0, 42) + "…" : q) + "</button>";
+      }).join("") + "</div>" +
+      '<div class="wa-preview" aria-live="polite"><span>Como o cliente recebe no WhatsApp</span>' +
+        '<div class="wa-bubble"><span class="sig">*Daniel César:*</span> <span id="waPreviewText">sua mensagem aparece aqui, sempre assinada com o seu nome.</span></div></div>' +
+      '<div class="composer">' +
+        '<textarea id="composerInput" rows="1" placeholder="Responder como Daniel César…" aria-label="Escrever resposta"></textarea>' +
+        '<button type="button" class="send-btn" id="sendBtn" aria-label="Enviar mensagem">' + icon("send", 20) + "</button>" +
+      "</div>" +
+      '<p class="composer-hint">' + icon("phone", 13) +
+        "<span>A resposta sai pelo <b>próprio número da ELMA</b>, via API/WAHA pelo painel — <b>não por outro número</b> — sempre assinada <b>*Daniel César:*</b>. Enter envia · Shift+Enter quebra a linha.</span></p>";
+    var input = $("composerInput");
+    input.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+    });
+    input.addEventListener("input", function () {
+      var prev = $("waPreviewText");
+      if (prev) prev.textContent = input.value.trim() || "sua mensagem aparece aqui, sempre assinada com o seu nome.";
+      input.style.height = "auto";
+      input.style.height = Math.min(input.scrollHeight, 130) + "px";
+      autoReturnSeconds = autoReturnMinutes * 60;
+    });
+    $("sendBtn").addEventListener("click", sendMessage);
+    Array.prototype.forEach.call(zone.querySelectorAll("[data-quick]"), function (btn) {
+      btn.addEventListener("click", function () {
+        input.value = QUICK[Number(btn.getAttribute("data-quick"))];
+        input.focus();
+        input.dispatchEvent(new Event("input"));
+      });
+    });
+  } else if (c.status === "waiting" || c.status === "bot") {
+    zone.innerHTML =
+      '<div class="locked-box">' + icon(c.status === "waiting" ? "clock" : "bot", 22) +
+      "<p>" + (c.status === "waiting"
+        ? "<b>Triagem redirecionada para a fila de " + esc(c.sector) + ".</b> Assuma para responder pelo <b>próprio número da ELMA</b>, via painel — sem usar outro número. A ELMA fica pausada neste chamado enquanto você atende."
+        : "<b>A ELMA está atendendo e triando.</b> Se ela redirecionar, a conversa cai na fila do setor aqui no painel. Para entrar agora, assuma: o bot pausa só neste chamado e você responde pelo mesmo número da ELMA.") +
+      '</p><button type="button" class="btn take" id="takeBtn2">' + icon("hand") + "Assumir e responder</button></div>";
+    $("takeBtn2").addEventListener("click", takeOver);
+  } else if (c.status === "human-other") {
+    zone.innerHTML =
+      '<div class="locked-box">' + icon("hand", 22) +
+      "<p><b>" + esc(c.owner) + " está atendendo.</b> Você acompanha em tempo real, mas só quem assumiu responde — assim o cliente não recebe mensagens cruzadas.</p></div>";
+  } else {
+    zone.innerHTML =
+      '<div class="locked-box">' + icon("check", 22) +
+      "<p><b>Conversa encerrada.</b> O histórico fica registrado no chamado " + esc(c.ticket) + ".</p>" +
+      '<button type="button" class="btn" id="reopenBtn">Reabrir conversa</button></div>';
+    $("reopenBtn").addEventListener("click", function () {
+      c.status = "bot"; c.owner = "ELMA";
+      c.messages.push({ from: "system", text: "Conversa reaberta · ELMA retomou o atendimento", time: nowTime() });
+      c.events.unshift({ text: "Conversa reaberta", time: nowTime(), kind: "" });
+      renderAll(true);
+      toast("Conversa reaberta — a ELMA voltou a atender.");
+    });
+  }
+}
+
+function renderDetails() {
+  var c = selected();
+  var unread = c.unread > 0;
+  $("details").innerHTML =
+    '<div class="detail-card"><div class="avatar" style="background:' + c.color + '">' + initials(c.name) + "</div>" +
+      "<b>" + esc(c.name) + "</b><span>" + esc(c.business) + "</span></div>" +
+    "<h3>Chamado</h3>" +
+    '<dl class="kv">' +
+      "<dt>Número</dt><dd>" + esc(c.ticket) + "</dd>" +
+      "<dt>Assunto</dt><dd>" + esc(c.subject) + "</dd>" +
+      "<dt>Setor</dt><dd>" + esc(c.sector) + "</dd>" +
+      "<dt>Prioridade</dt><dd>" + esc(c.priority) + "</dd>" +
+      "<dt>Status</dt><dd>" + esc(STATUS[c.status].label) + "</dd>" +
+      "<dt>Responsável</dt><dd>" + esc(c.owner) + "</dd>" +
+      "<dt>Não lidas</dt><dd>" + (unread ? c.unread + " mensagem(ns)" : "nenhuma") + "</dd>" +
+      "<dt>Telefone</dt><dd>" + esc(c.phone) + "</dd>" +
+      "<dt>Origem</dt><dd>Triagem da ELMA → fila de " + esc(c.sector) + "</dd>" +
+      "<dt>Resposta</dt><dd>Pelo número da ELMA · API/WAHA</dd>" +
+    "</dl>" +
+    "<h3>Ações</h3>" +
+    '<button type="button" class="btn" id="detailToggleRead">' + icon(unread ? "mailOpen" : "mail") +
+      (unread ? "Marcar como lida" : "Marcar como não lida") + "</button>" +
+    '<div class="transfer-row"><select id="transferSector" aria-label="Transferir para o setor">' +
+      SECTORS.filter(function(sec){ return sec !== c.sector; }).map(function(sec){
+        return '<option value="' + esc(sec) + '">Transferir p/ ' + esc(sec) + "</option>";
+      }).join("") + '</select><button type="button" class="btn" id="transferBtn">Transferir</button></div>' +
+    (c.status === "waiting" || c.status === "bot"
+      ? '<button type="button" class="btn take" id="detailTake">' + icon("hand") + "Assumir conversa</button>" : "") +
+    (c.status === "human-me"
+      ? '<button type="button" class="btn release" id="detailRelease">' + icon("bot") + "Encerrar e devolver à ELMA</button>" : "") +
+    "<h3>Histórico do chamado</h3>" +
+    '<ul class="timeline">' + c.events.map(function (e) {
+      return '<li class="' + e.kind + '"><span class="tdot"></span><span>' + esc(e.text) +
+        "<time>" + esc(e.time) + "</time></span></li>";
+    }).join("") + "</ul>" +
+    '<p class="note">Protótipo visual com dados de exemplo: nada aqui é enviado de verdade. ' +
+      "Novo fluxo: a ELMA tria e redireciona para a fila do setor neste painel; o responsável assume (a ELMA pausa só nesta conversa) e responde pelo <b>próprio número da ELMA</b> via API/WAHA, assinado com nome e sobrenome — nunca por outro número. Encerrar devolve ao bot; transferir muda a fila mantendo o histórico.</p>";
+
+  $("detailToggleRead").addEventListener("click", function () { toggleRead(c, true); });
+  $("transferBtn").addEventListener("click", function () {
+    var to = $("transferSector").value;
+    var from = c.sector;
+    c.sector = to;
+    if (c.status === "human-me") { c.status = "waiting"; c.owner = "—"; }
+    c.messages.push({ from: "system", text: "Daniel (administrador) transferiu de " + from + " para " + to, time: nowTime() });
+    c.events.unshift({ text: "Transferido de " + from + " para " + to + " por Daniel", time: nowTime(), kind: "hot" });
+    if (state.view === "rh" && to !== "RH") {
+      toast("Chamado transferido para a fila de " + to + ". Ele saiu da aba RH e está na aba ELMA · Triagens.");
+      var next = scopedConversations()[0];
+      if (next) state.selectedId = next.id;
+    } else {
+      toast("Chamado transferido para a fila de " + to + ", com o histórico junto. Quem assumir responde pelo número da ELMA.");
+    }
+    renderAll(true);
+  });
+  var dt = $("detailTake"); if (dt) dt.addEventListener("click", takeOver);
+  var dr = $("detailRelease"); if (dr) dr.addEventListener("click", function () { $("overlay").classList.add("open"); });
+}
+
+
+function renderViewChrome(){
+  var isRh = state.view === "rh";
+  $("viewRhBtn").setAttribute("aria-pressed", String(isRh));
+  $("viewRhBtn").setAttribute("aria-selected", String(isRh));
+  $("viewAllBtn").setAttribute("aria-pressed", String(!isRh));
+  $("viewAllBtn").setAttribute("aria-selected", String(!isRh));
+  var rhWaiting = conversations.filter(function(c){ return c.sector === "RH" && c.status === "waiting"; }).length;
+  var elmaWaiting = conversations.filter(function(c){ return c.status === "waiting"; }).length;
+  $("rhTabBadge").textContent = rhWaiting ? String(rhWaiting) : "";
+  $("rhTabBadge").title = rhWaiting + " aguardando humano na fila do RH";
+  $("elmaTabBadge").textContent = elmaWaiting ? String(elmaWaiting) : "";
+  $("elmaTabBadge").title = elmaWaiting + " triagem(ns) aguardando humano em todos os setores";
+  $("viewNote").innerHTML = isRh
+    ? "<b>Aba RH — sua fila.</b> Só as conversas de colaboradores que a ELMA triou e redirecionou para o RH. É onde você trabalha no dia a dia."
+    : "<b>Aba ELMA — triagens e todos os atendimentos.</b> Como administrador, você enxerga tudo: use as sub-abas para responder as conversas redirecionadas de cada setor.";
+  $("flowStrip").innerHTML = icon("bot", 15) + "<span>" + (isRh
+    ? "<b>Novo fluxo:</b> a ELMA tria, redireciona para a fila do RH aqui no painel e você responde pelo <b>próprio número da ELMA</b> (API/WAHA), assinado <b>*Daniel César:*</b> — não por outro número."
+    : "<b>Novo fluxo:</b> a ELMA tria e redireciona para a fila do setor no painel; o responsável assume e responde pelo <b>próprio número da ELMA</b> (API/WAHA), assinado com nome e sobrenome — <b>não mais por outro número</b>.") + "</span>";
+  if (isRh) {
+    $("sectorFilters").innerHTML = "";
+    $("adminSummary").innerHTML = "";
+    return;
+  }
+  var chips = [
+    { key: "triagem", label: "Triagem · aguardando" },
+    { key: "all", label: "Todos" }
+  ].concat(SECTORS.map(function(sec){ return { key: sec, label: sec }; }));
+  $("sectorFilters").innerHTML = chips.map(function(ch){
+    var n = ch.key === "all" ? conversations.length
+      : ch.key === "triagem" ? elmaWaiting
+      : conversations.filter(function(c){ return c.sector === ch.key; }).length;
+    var dot = (ch.key === "all" || ch.key === "triagem") ? "" : '<span class="sector-dot" style="background:' + SECTOR_COLORS[ch.key] + '"></span>';
+    return '<button type="button" class="sector-chip" data-sector="' + esc(ch.key) + '" aria-pressed="' + (state.sector===ch.key) + '">' + dot + esc(ch.label) + '<span class="n">' + n + "</span></button>";
+  }).join("");
+  Array.prototype.forEach.call($("sectorFilters").querySelectorAll("[data-sector]"), function(btn){
+    btn.addEventListener("click", function(){
+      state.sector = btn.getAttribute("data-sector");
+      var vis = scopedConversations();
+      if (vis.length && vis.indexOf(selected()) === -1) state.selectedId = vis[0].id;
+      renderAll(false);
+    });
+  });
+  $("adminSummary").innerHTML =
+    '<div class="admin-summary"><h3>Filas por setor <span>aba ELMA</span></h3><div class="sector-grid">' +
+    SECTORS.map(function(sec){
+      var list = conversations.filter(function(c){return c.sector===sec;});
+      var waiting = list.filter(function(c){return c.status==="waiting";}).length;
+      var unread = list.reduce(function(a,c){return a+c.unread;},0);
+      var human = list.filter(function(c){return c.status.indexOf("human")===0;}).length;
+      return '<button type="button" class="sector-card" data-sector-card="' + esc(sec) + '" aria-pressed="' + (state.sector===sec) + '">' +
+        '<b><span class="sector-dot" style="background:' + SECTOR_COLORS[sec] + '"></span>' + esc(sec) + "</b>" +
+        "<span>" + waiting + " aguardando · " + unread + " não lida(s)<br>" + human + " com humano · " + list.length + " chamado(s)</span></button>";
+    }).join("") + "</div></div>";
+  Array.prototype.forEach.call($("adminSummary").querySelectorAll("[data-sector-card]"), function(btn){
+    btn.addEventListener("click", function(){
+      var sec = btn.getAttribute("data-sector-card");
+      state.sector = state.sector === sec ? "all" : sec;
+      var vis = scopedConversations();
+      if (vis.length && vis.indexOf(selected()) === -1) state.selectedId = vis[0].id;
+      renderAll(false);
+    });
+  });
+}
+function adminTabsHtml(){
+  var tabs=[["overview","Resumo"],["users","Usuários"],["sectors","Setores"],["quick","Respostas rápidas"],["messages","Mensagem e tempos"],["routing","Direcionamento"]];
+  return '<div class="admin-tabs" role="group" aria-label="Seções da administração">' + tabs.map(function(t){
+    var badge = t[0]==="users" && pendingUsers.length ? '<span class="badge">' + pendingUsers.length + " pendente(s)</span>" : "";
+    return '<button type="button" data-admin-tab="' + t[0] + '" aria-pressed="' + (adminTab===t[0]) + '">' + t[1] + badge + "</button>";
+  }).join("") + "</div>";
+}
+function sectorChips(selected, attr, idx){
+  return '<div class="chip-row">' + SECTORS.map(function(sec){
+    return '<button type="button" class="toggle-chip" ' + attr + '="' + esc(sec) + '"' + (idx!==undefined ? ' data-idx="' + idx + '"' : "") +
+      ' aria-pressed="' + (selected.indexOf(sec)!==-1) + '">' + esc(sec) + "</button>";
+  }).join("") + "</div>";
+}
+function renderAdmin(){
+  var body = "";
+  if (adminTab === "overview") {
+    var assumed = conversations.filter(function(c){ return c.status.indexOf("human")===0; }).map(function(c){
+      return "<tr><td><b>" + esc(c.owner) + "</b></td><td>" + esc(c.name) + " · " + esc(c.ticket) + "</td><td>" + esc(c.sector) + "</td><td>" + esc(c.subject) + "</td></tr>";
+    }).join("") || '<tr><td colspan="4">Ninguém com conversa assumida agora.</td></tr>';
+    var sectorRows = SECTORS.map(function(sec){
+      var list = conversations.filter(function(c){return c.sector===sec;});
+      return "<tr><td><b>" + esc(sec) + "</b></td><td>" + list.length + "</td><td>" +
+        list.filter(function(c){return c.status==="waiting";}).length + "</td><td>" +
+        list.reduce(function(a,c){return a+c.unread;},0) + "</td><td>" +
+        list.filter(function(c){return c.status==="bot";}).length + "</td></tr>";
+    }).join("");
+    body = (pendingUsers.length ? '<p class="note"><b>' + pendingUsers.length + ' solicitação(ões) de acesso ao painel aguardando sua aprovação</b> em Usuários. Quem solicitou ainda não vê nenhuma conversa — e aprovar libera só o painel, sem mexer nas permissões do sistema do RH.</p>' : "") +
+      "<h3>Quem assumiu o quê agora</h3>" +
+      '<table class="admin-table"><thead><tr><th>Responsável</th><th>Conversa</th><th>Setor</th><th>Assunto</th></tr></thead><tbody>' + assumed + "</tbody></table>" +
+      "<h3>Indicadores por setor</h3>" +
+      '<table class="admin-table"><thead><tr><th>Setor</th><th>Chamados</th><th>Aguardando</th><th>Não lidas</th><th>Com a ELMA</th></tr></thead><tbody>' + sectorRows + "</tbody></table>";
+  }
+  else if (adminTab === "users") {
+    var pendingHtml = pendingUsers.length ? "<h3>Solicitações pendentes — aguardando sua aprovação</h3>" + pendingUsers.map(function(u,i){
+      return '<div class="user-row pending"><div class="user-head"><div><b>' + esc(u.name) + "</b><span>" + esc(u.email) +
+        " · WhatsApp " + esc(u.whatsapp || "não informado") + " · cadastrou-se " + esc(u.when) + " · setor ainda não direcionado" + '</span></div>' + originTag(u.origin) + '<span class="status-tag wait">aguardando aprovação</span></div>' +
+        '<p class="signature-note">Assinatura das respostas dela: <b>*' + esc(u.firstName + " " + u.lastName) + ':*</b> seguido da mensagem.</p>' +
+        '<p style="font-size:12.5px;color:var(--muted);margin:10px 0 6px">' +
+        (u.origin === "rh"
+          ? "Já entra com o login do sistema do RH — falta só liberar o painel. "
+          : "Conta criada para o painel; aprovar <b>não</b> libera o sistema do RH. ") +
+        "<b>Direcione para qual setor ela ficará responsável</b> e confirme o papel do painel antes de liberar:</p>" +
+        sectorChips(u.sectors, "data-pending-sector", i) +
+        '<div class="user-actions"><select data-pending-role="' + i + '" aria-label="Papel de ' + esc(u.name) + '">' +
+          '<option' + (u.role==="Atendente"?" selected":"") + '>Atendente</option><option' + (u.role==="Administrador"?" selected":"") + '>Administrador</option></select>' +
+          '<button type="button" class="btn primary" data-approve="' + i + '">Aprovar e direcionar ao setor</button>' +
+          '<button type="button" class="danger-btn" data-reject="' + i + '">Recusar</button></div></div>';
+    }).join("") : '<p class="note">Nenhum cadastro pendente — e nenhum outro usuário pré-configurado. Quando a próxima pessoa se cadastrar na tela de login (primeiro nome + sobrenome, reaproveitando o login do RH ou criando conta), ela aparece aqui para você aprovar e direcionar ao setor dela.</p>';
+    var usersHtml = "<h3>Usuários com acesso ao painel</h3>" +
+      '<div class="only-profile"><b>Por enquanto, só o seu perfil.</b> Você é o único usuário ativo do painel. Os próximos entram pelo cadastro e só acessam depois que você aprovar e direcionar o setor de cada um.</div>' +
+      TEAM.map(function(u,i){
+      var access = u.role === "Administrador" ? "Todos os setores" : "Só " + u.sectors.join(", ");
+      return '<div class="user-row' + (u.active?"":" inactive") + '"><div class="user-head"><div><b>' + esc(u.name) + "</b><span>" + esc(u.email) + " · WhatsApp " + esc(u.whatsapp || "não informado") +
+        " · " + esc(u.role) + " no painel · enxerga: " + esc(access) + '</span></div>' + originTag(u.origin) + '<span class="status-tag' + (u.active?"":" off") + '">' + (u.active?"ativo":"desativado") + "</span></div>" +
+        '<div style="margin-top:10px">' + sectorChips(u.sectors, "data-user-sector", i) + "</div>" +
+        '<div class="user-actions"><select data-user-role="' + i + '" aria-label="Papel de ' + esc(u.name) + '">' +
+          '<option' + (u.role==="Atendente"?" selected":"") + '>Atendente</option><option' + (u.role==="Administrador"?" selected":"") + '>Administrador</option></select>' +
+          '<button type="button" class="btn" data-toggle-user="' + i + '">' + (u.active?"Desativar no painel":"Ativar no painel") + "</button>" +
+          (u.origin === "rh" ? "" : '<button type="button" class="btn" data-reset-user="' + i + '">Redefinir senha</button>') + "</div></div>";
+    }).join("");
+    body = pendingHtml + usersHtml +
+      '<p class="note">Fluxo: a própria pessoa se cadastra informando <b>primeiro nome e sobrenome</b> (quem já tem login do RH reaproveita; quem não tem, cria conta sem ganhar acesso ao sistema do RH). Você aprova aqui e <b>direciona o setor</b> pelo qual ela ficará responsável, com papel do painel separado das permissões do RH. Toda resposta dela sai assinada <b>*Nome Sobrenome:*</b>. Desativar corta só o painel, sem apagar o histórico.</p>';
+  }
+  else if (adminTab === "sectors") {
+    body = "<h3>Setores do atendimento</h3>" + SECTORS.map(function(sec,i){
+      var n = conversations.filter(function(c){return c.sector===sec;}).length;
+      var users = TEAM.filter(function(u){return u.sectors.indexOf(sec)!==-1;}).length;
+      return '<div class="list-row"><span class="sector-dot" style="background:' + (SECTOR_COLORS[sec]||"#64748b") + '"></span>' +
+        '<input data-sector-name="' + i + '" value="' + esc(sec) + '" aria-label="Nome do setor">' +
+        '<span style="font-size:12px;color:var(--muted);white-space:nowrap">' + n + " chamado(s) · " + users + ' usuário(s)</span>' +
+        '<button type="button" class="btn" data-rename-sector="' + i + '">Salvar</button></div>';
+    }).join("") +
+    '<form class="admin-form" id="sectorForm"><label class="full">Novo setor<input id="newSector" required placeholder="Ex.: Pós-venda"></label>' +
+    '<div class="full"><button type="submit" class="btn primary">Criar setor</button></div></form>' +
+    '<p class="note">Renomear um setor atualiza os chamados, usuários e regras ligados a ele. Setor novo já aparece como sub-aba na aba ELMA · Triagens e como opção quando você for direcionar um cadastro aprovado.</p>';
+  }
+  else if (adminTab === "quick") {
+    body = "<h3>Respostas rápidas</h3><p style='color:var(--muted);font-size:13px'>Aparecem como atalhos na caixa de resposta de quem assumiu uma conversa.</p>" +
+      QUICK.map(function(q,i){
+        return '<div class="list-row"><p>' + esc(q) + '</p><button type="button" class="danger-btn" data-del-quick="' + i + '">Excluir</button></div>';
+      }).join("") +
+      '<form class="admin-form" id="quickForm"><label class="full">Nova resposta rápida<textarea id="newQuick" required placeholder="Texto que o atendente pode inserir com um clique"></textarea></label>' +
+      '<div class="full"><button type="submit" class="btn primary">Adicionar resposta</button></div></form>';
+  }
+  else if (adminTab === "messages") {
+    body = "<h3>Mensagem de encerramento do atendimento humano</h3>" +
+      '<form class="admin-form" id="closingForm"><label class="full">Texto enviado ao cliente quando o humano encerra e a ELMA retoma<textarea id="closingText" required>' + esc(closingMessage) + "</textarea></label>" +
+      '<div class="full"><button type="submit" class="btn primary">Salvar mensagem</button></div></form>' +
+      "<h3>Retorno automático ao bot por inatividade</h3>" +
+      '<form class="admin-form" id="returnForm"><label>Minutos sem atividade do humano<input id="returnMinutes" type="number" min="1" max="240" required value="' + autoReturnMinutes + '"></label>' +
+      '<label>&nbsp;<button type="submit" class="btn primary">Salvar tempo</button></label>' +
+      '<p class="full" style="margin:0;font-size:12.5px;color:var(--muted)">Se quem assumiu sumir por esse tempo, a conversa volta à ELMA automaticamente para o cliente não ficar sem resposta. Vale já na contagem da conversa assumida.</p></form>';
+  }
+  else if (adminTab === "routing") {
+    body = "<h3>Regras de direcionamento por assunto</h3><p style='color:var(--muted);font-size:13px'>A ELMA tria pelo assunto e redireciona para a fila do setor certo na aba ELMA do painel; o responsável assume e responde pelo próprio número da ELMA (API/WAHA), assinado com nome e sobrenome — não por outro número. Sem regra que combine, fica na sub-aba Triagem · aguardando para o administrador encaminhar.</p>" +
+      routingRules.map(function(r,i){
+        return '<div class="list-row"><p>Se o assunto envolver <b>' + esc(r.keyword) + '</b> → setor <b>' + esc(r.sector) + '</b></p>' +
+          '<button type="button" class="danger-btn" data-del-rule="' + i + '">Excluir</button></div>';
+      }).join("") +
+      '<form class="admin-form" id="ruleForm"><label>Palavras do assunto<input id="ruleKeyword" required placeholder="Ex.: nota fiscal, devolução"></label>' +
+      '<label>Setor de destino<select id="ruleSector">' + SECTORS.map(function(sec){return "<option>" + esc(sec) + "</option>";}).join("") + "</select></label>" +
+      '<div class="full"><button type="submit" class="btn primary">Adicionar regra</button></div></form>';
+  }
+  $("adminContent").innerHTML = adminTabsHtml() + body;
+  wireAdmin();
+}
+function toggleInList(list, value){
+  var i = list.indexOf(value);
+  if (i === -1) list.push(value); else if (list.length > 1) list.splice(i,1);
+}
+function wireAdmin(){
+  Array.prototype.forEach.call($("adminContent").querySelectorAll("[data-admin-tab]"), function(btn){
+    btn.addEventListener("click", function(){ adminTab = btn.getAttribute("data-admin-tab"); renderAdmin(); });
+  });
+  Array.prototype.forEach.call($("adminContent").querySelectorAll("[data-pending-sector]"), function(btn){
+    btn.addEventListener("click", function(){
+      var list = pendingUsers[Number(btn.getAttribute("data-idx"))].sectors;
+      var sec = btn.getAttribute("data-pending-sector");
+      var at = list.indexOf(sec);
+      if (at === -1) list.push(sec); else list.splice(at, 1);
+      renderAdmin();
+    });
+  });
+  Array.prototype.forEach.call($("adminContent").querySelectorAll("[data-approve]"), function(btn){
+    btn.addEventListener("click", function(){
+      var i = Number(btn.getAttribute("data-approve"));
+      var u = pendingUsers[i];
+      if (!u.sectors.length) { toast("Direcione " + u.firstName + " para um setor antes de aprovar — toque no setor pelo qual ela ficará responsável."); return; }
+      u.role = $("adminContent").querySelector('[data-pending-role="' + i + '"]').value;
+      pendingUsers.splice(i,1);
+      TEAM.push({ firstName: u.firstName, lastName: u.lastName, name: u.name, email: u.email, whatsapp: u.whatsapp, sectors: u.sectors.slice(), role: u.role, active: true, origin: u.origin });
+      renderAdmin(); renderAll(true);
+      toast(u.name + " aprovado(a) e direcionado(a) para " + u.sectors.join(", ") + " como " + u.role + ". As respostas dela sairão assinadas *" + u.name + ":*");
+    });
+  });
+  Array.prototype.forEach.call($("adminContent").querySelectorAll("[data-reject]"), function(btn){
+    btn.addEventListener("click", function(){
+      var u = pendingUsers.splice(Number(btn.getAttribute("data-reject")),1)[0];
+      renderAdmin(); renderAll(true);
+      toast("Solicitação de " + u.name + " recusada. Sem acesso ao painel" + (u.origin === "rh" ? " — o login do RH dela continua como estava." : "."));
+    });
+  });
+  Array.prototype.forEach.call($("adminContent").querySelectorAll("[data-user-sector]"), function(btn){
+    btn.addEventListener("click", function(){
+      toggleInList(TEAM[Number(btn.getAttribute("data-idx"))].sectors, btn.getAttribute("data-user-sector"));
+      renderAdmin();
+    });
+  });
+  Array.prototype.forEach.call($("adminContent").querySelectorAll("[data-user-role]"), function(sel){
+    sel.addEventListener("change", function(){
+      var u = TEAM[Number(sel.getAttribute("data-user-role"))];
+      u.role = sel.value; renderAdmin();
+      toast(u.name + " agora é " + u.role + (u.role==="Administrador" ? " e enxerga todos os setores." : "."));
+    });
+  });
+  Array.prototype.forEach.call($("adminContent").querySelectorAll("[data-toggle-user]"), function(btn){
+    btn.addEventListener("click", function(){
+      var u = TEAM[Number(btn.getAttribute("data-toggle-user"))];
+      u.active = !u.active; renderAdmin();
+      toast(u.name + (u.active ? " reativado(a) no painel." : " desativado(a) no painel — histórico mantido" + (u.origin === "rh" ? " e login do RH intacto." : ".")));
+    });
+  });
+  Array.prototype.forEach.call($("adminContent").querySelectorAll("[data-reset-user]"), function(btn){
+    btn.addEventListener("click", function(){
+      var u = TEAM[Number(btn.getAttribute("data-reset-user"))];
+      toast("Protótipo: link de redefinição seria enviado para " + u.email + ".");
+    });
+  });
+  Array.prototype.forEach.call($("adminContent").querySelectorAll("[data-invite-sector]"), function(btn){
+    btn.addEventListener("click", function(){
+      toggleInList(inviteSectors, btn.getAttribute("data-invite-sector"));
+      renderAdmin();
+    });
+  });
+  var invite = $("inviteForm");
+  if (invite) invite.addEventListener("submit", function(e){
+    e.preventDefault();
+    var name = $("inviteName").value.trim(), email = $("inviteEmail").value.trim();
+    TEAM.push({ name: name, email: email, sectors: inviteSectors.slice(), role: $("inviteRole").value, active: true, origin: "rh" });
+    renderAdmin();
+    toast("Protótipo: " + name + " passaria a entrar no painel com o login do RH (" + inviteSectors.join(", ") + "), sem mudar as permissões no RH.");
+  });
+  Array.prototype.forEach.call($("adminContent").querySelectorAll("[data-rename-sector]"), function(btn){
+    btn.addEventListener("click", function(){
+      var i = Number(btn.getAttribute("data-rename-sector"));
+      var from = SECTORS[i];
+      var to = $("adminContent").querySelector('[data-sector-name="' + i + '"]').value.trim();
+      if (!to || to === from) return;
+      if (SECTORS.indexOf(to) !== -1) { toast("Já existe um setor chamado " + to + "."); return; }
+      SECTORS[i] = to; SECTOR_COLORS[to] = SECTOR_COLORS[from] || "#64748b"; delete SECTOR_COLORS[from];
+      conversations.forEach(function(c){ if (c.sector === from) c.sector = to; });
+      TEAM.forEach(function(u){ u.sectors = u.sectors.map(function(x){ return x===from?to:x; }); });
+      pendingUsers.forEach(function(u){
+        u.sectors = u.sectors.map(function(x){ return x===from?to:x; });
+      });
+      routingRules.forEach(function(r){ if (r.sector === from) r.sector = to; });
+      if (state.sector === from) state.sector = to;
+      renderAdmin(); renderAll(true); fillSignupSectors();
+      toast("Setor " + from + " renomeado para " + to + " em chamados, usuários e regras.");
+    });
+  });
+  var sectorForm = $("sectorForm");
+  if (sectorForm) sectorForm.addEventListener("submit", function(e){
+    e.preventDefault();
+    var name = $("newSector").value.trim();
+    if (SECTORS.indexOf(name) !== -1) { toast("Esse setor já existe."); return; }
+    SECTORS.push(name);
+    SECTOR_COLORS[name] = ["#0e7490","#be123c","#a21caf","#334155"][SECTORS.length % 4];
+    renderAdmin(); renderAll(true); fillSignupSectors();
+    toast("Setor " + name + " criado — já aparece como sub-aba na ELMA e como opção ao direcionar um cadastro.");
+  });
+  Array.prototype.forEach.call($("adminContent").querySelectorAll("[data-del-quick]"), function(btn){
+    btn.addEventListener("click", function(){
+      QUICK.splice(Number(btn.getAttribute("data-del-quick")),1);
+      renderAdmin(); renderComposer();
+      toast("Resposta rápida excluída.");
+    });
+  });
+  var quickForm = $("quickForm");
+  if (quickForm) quickForm.addEventListener("submit", function(e){
+    e.preventDefault();
+    QUICK.push($("newQuick").value.trim());
+    renderAdmin(); renderComposer();
+    toast("Resposta rápida adicionada aos atalhos de quem atende.");
+  });
+  var closingForm = $("closingForm");
+  if (closingForm) closingForm.addEventListener("submit", function(e){
+    e.preventDefault();
+    closingMessage = $("closingText").value.trim();
+    $("closingPreview").textContent = closingMessage;
+    toast("Mensagem de encerramento salva — é ela que o cliente recebe ao devolver à ELMA.");
+  });
+  var returnForm = $("returnForm");
+  if (returnForm) returnForm.addEventListener("submit", function(e){
+    e.preventDefault();
+    autoReturnMinutes = Math.max(1, Number($("returnMinutes").value) || 15);
+    autoReturnSeconds = autoReturnMinutes * 60;
+    renderStrip();
+    toast("Retorno automático ao bot: " + autoReturnMinutes + " min sem atividade.");
+  });
+  Array.prototype.forEach.call($("adminContent").querySelectorAll("[data-del-rule]"), function(btn){
+    btn.addEventListener("click", function(){
+      routingRules.splice(Number(btn.getAttribute("data-del-rule")),1);
+      renderAdmin();
+      toast("Regra de direcionamento excluída.");
+    });
+  });
+  var ruleForm = $("ruleForm");
+  if (ruleForm) ruleForm.addEventListener("submit", function(e){
+    e.preventDefault();
+    routingRules.push({ keyword: $("ruleKeyword").value.trim(), sector: $("ruleSector").value });
+    renderAdmin();
+    toast("Regra criada: esses assuntos nascem no setor " + $("ruleSector").value + ".");
+  });
+}
+
+function renderAll(keepChat) {
+  renderViewChrome();
+  var pendingBadge = $("settingsPendingBadge");
+  pendingBadge.textContent = pendingUsers.length ? String(pendingUsers.length) : "";
+  pendingBadge.hidden = !pendingUsers.length;
+  var cadastrosBadge = $("cadastrosPendingBadge");
+  cadastrosBadge.textContent = pendingUsers.length
+    ? pendingUsers.length + " pendente" + (pendingUsers.length > 1 ? "s" : "") : "";
+  cadastrosBadge.hidden = !pendingUsers.length;
+  renderStats();
+  renderFilters();
+  renderList();
+  renderChatHead();
+  renderStrip();
+  renderMessages();
+  renderComposer();
+  renderDetails();
+}
+
+/* ---------- Ações ---------- */
+function openConversation(id) {
+  state.selectedId = id;
+  var c = conv(id);
+  if (c.unread > 0) c.unread = 0; /* abrir marca como lida */
+  app.classList.add("chat-open");
+  $("details").classList.remove("open");
+  renderAll(true);
+}
+
+function toggleRead(c, fromChat) {
+  if (c.unread > 0) {
+    c.unread = 0;
+    toast("Conversa de " + c.name + " marcada como lida.");
+  } else {
+    c.unread = Math.max(1, c.unread);
+    toast("Conversa de " + c.name + " marcada como não lida.");
+    if (fromChat && window.innerWidth <= 760) app.classList.remove("chat-open");
+  }
+  renderAll(true);
+}
+
+function takeOver() {
+  var c = selected();
+  c.status = "human-me";
+  c.owner = "Daniel (você)";
+  c.unread = 0;
+  autoReturnSeconds = autoReturnMinutes * 60;
+  c.messages.push({ from: "system", text: "Você assumiu a conversa da fila de " + c.sector + " · ELMA pausada neste chamado · suas respostas saem pelo próprio número da ELMA", time: nowTime() });
+  c.events.unshift({ text: "Daniel assumiu a conversa", time: nowTime(), kind: "ok" });
+  c.preview = "Você assumiu o atendimento.";
+  c.time = nowTime();
+  renderAll(true);
+  var input = $("composerInput");
+  if (input) input.focus();
+  toast("Você assumiu " + c.name + " (fila de " + c.sector + "). Responda pelo painel: sai pelo número da ELMA, assinado *Daniel César:*.");
+}
+
+function releaseToBot() {
+  var c = selected();
+  c.status = "bot";
+  c.owner = "ELMA";
+  c.messages.push({ from: "system", text: "Atendimento humano encerrado · ELMA retomou a conversa", time: nowTime() });
+  c.messages.push({
+    from: "elma", author: "ELMA",
+    text: closingMessage,
+    time: nowTime()
+  });
+  c.events.unshift({ text: "Atendimento humano encerrado · ELMA retomou", time: nowTime(), kind: "ok" });
+  c.preview = "ELMA: Atendimento humano encerrado. Se precisar…";
+  c.time = nowTime();
+  $("overlay").classList.remove("open");
+  renderAll(true);
+  toast("Conversa devolvida à ELMA, com o aviso enviado ao cliente.");
+}
+
+function sendMessage() {
+  var c = selected();
+  var input = $("composerInput");
+  var text = input.value.trim();
+  if (!text) return;
+  c.messages.push({ from: "human", author: "Daniel César", text: text, time: nowTime() });
+  c.preview = "*Daniel César:* " + text;
+  c.time = nowTime();
+  autoReturnSeconds = autoReturnMinutes * 60;
+  renderAll(true);
+  var next = $("composerInput");
+  if (next) next.focus();
+  toast("Enviada pelo próprio número da ELMA (API/WAHA), assinada *Daniel César:* — sem outro número.");
+}
+
+/* ---------- Simulação de entrada ---------- */
+var SIMULATED = [
+  { id: "c3", text: "Chegou aqui, muito obrigada! Consigo pagar pelo Pix também?" },
+  { id: "c2", text: "Alguém consegue me ajudar com esse boleto ainda hoje?" },
+  { id: "c7", text: "Acabei de mandar as fotos das caixas avariadas." },
+  { id: "c4", text: "Falta algum documento meu para o cadastro?" },
+  { id: "c6", text: "Oi, voltei! Consegue me passar o resumo da semana?" }
+];
+var simIndex = 0;
+$("simulateBtn").addEventListener("click", function () {
+  closeSettingsMenu();
+  var s = SIMULATED[simIndex % SIMULATED.length];
+  simIndex++;
+  var c = conv(s.id);
+  c.messages.push({ from: "client", text: s.text, time: nowTime() });
+  c.preview = s.text;
+  c.time = nowTime();
+  if (c.status === "closed") {
+    c.status = "bot"; c.owner = "ELMA";
+    c.events.unshift({ text: "Cliente chamou de novo · chamado reaberto", time: nowTime(), kind: "hot" });
+  }
+  if (c.id !== state.selectedId || !app.classList.contains("chat-open") && window.innerWidth <= 760) {
+    c.unread += 1;
+  }
+  /* move para o topo da lista */
+  conversations.splice(conversations.indexOf(c), 1);
+  conversations.unshift(c);
+  renderAll(true);
+  toast("Nova mensagem de " + c.name + " (" + c.sector + ")" + (state.view === "rh" && c.sector !== "RH" ? " — visível na aba ELMA · Triagens" : "") + (c.unread ? " · " + c.unread + " não lida(s)" : "") + ".");
+});
+
+/* ---------- Busca / modal / relógio ---------- */
+$("search").addEventListener("input", function (e) {
+  state.query = e.target.value;
+  renderList();
+});
+$("modalCancel").addEventListener("click", function () { $("overlay").classList.remove("open"); });
+$("modalConfirm").addEventListener("click", releaseToBot);
+$("overlay").addEventListener("click", function (e) {
+  if (e.target === $("overlay")) $("overlay").classList.remove("open");
+});
+document.addEventListener("keydown", function (e) {
+  if (e.key === "Escape") {
+    $("overlay").classList.remove("open");
+    $("adminOverlay").classList.remove("open");
+    closeSettingsMenu();
+    $("details").classList.remove("open");
+  }
+});
+setInterval(function () {
+  if (selected().status !== "human-me") return;
+  if (autoReturnSeconds > 0) autoReturnSeconds--;
+  var el = $("autoReturn");
+  if (el) el.textContent = "volta à ELMA em " + fmtCountdown() + " sem atividade";
+}, 1000);
+
+
+$("viewRhBtn").addEventListener("click", function(){
+  state.view = "rh"; state.sector = "all";
+  var vis = scopedConversations();
+  if (vis.length && vis.indexOf(selected()) === -1) state.selectedId = vis[0].id;
+  renderAll(false);
+  toast("Aba RH: sua fila de colaboradores.");
+});
+$("viewAllBtn").addEventListener("click", function(){
+  state.view = "elma"; state.sector = "all";
+  var vis = scopedConversations();
+  if (vis.length && vis.indexOf(selected()) === -1) state.selectedId = vis[0].id;
+  renderAll(false);
+  toast("Aba ELMA: todos os atendimentos e triagens. Use as sub-abas por setor para responder as redirecionadas.");
+});
+function closeSettingsMenu(){
+  $("settingsMenu").classList.remove("open");
+  $("settingsBtn").setAttribute("aria-expanded", "false");
+}
+$("settingsBtn").addEventListener("click", function(e){
+  e.stopPropagation();
+  var open = $("settingsMenu").classList.toggle("open");
+  $("settingsBtn").setAttribute("aria-expanded", String(open));
+});
+$("settingsMenu").addEventListener("click", function(e){ e.stopPropagation(); });
+document.addEventListener("click", closeSettingsMenu);
+Array.prototype.forEach.call(document.querySelectorAll("[data-settings-tab]"), function(btn){
+  btn.addEventListener("click", function(){
+    adminTab = btn.getAttribute("data-settings-tab");
+    closeSettingsMenu();
+    renderAdmin();
+    $("adminOverlay").classList.add("open");
+  });
+});
+$("adminClose").addEventListener("click", function(){ $("adminOverlay").classList.remove("open"); });
+$("adminOverlay").addEventListener("click", function(e){ if (e.target === $("adminOverlay")) $("adminOverlay").classList.remove("open"); });
+
+
+/* ---------- Login / criar conta / aprovação ---------- */
+function fillSignupSectors(){
+  var sel = $("signupSector");
+  if (!sel) return; /* cadastro não escolhe setor: quem direciona é o Daniel */
+  var current = sel.value;
+  sel.innerHTML = SECTORS.map(function(sec){ return '<option value="' + esc(sec) + '">' + esc(sec) + "</option>"; }).join("");
+  if (SECTORS.indexOf(current) !== -1) sel.value = current;
+}
+function showLoginTab(signup){
+  $("tabLogin").setAttribute("aria-pressed", String(!signup));
+  $("tabSignup").setAttribute("aria-pressed", String(signup));
+  $("loginForm").hidden = signup;
+  $("signupForm").hidden = !signup;
+}
+$("tabLogin").addEventListener("click", function(){ showLoginTab(false); });
+$("tabSignup").addEventListener("click", function(){ showLoginTab(true); });
+function signupOrigin(){
+  var checked = document.querySelector('input[name="accountOrigin"]:checked');
+  return checked ? checked.value : "rh";
+}
+function syncSignupOrigin(){
+  var isRh = signupOrigin() === "rh";
+  $("signupPasswordWrap").hidden = false;
+  $("signupPassword").required = true;
+  $("signupSubmit").textContent = isRh ? "Solicitar liberação no painel" : "Criar conta e solicitar acesso";
+  $("signupNote").innerHTML = isRh
+    ? "Seu login do RH continua o mesmo. Informe primeiro nome, sobrenome, e-mail, WhatsApp e senha: é esse nome que assina suas respostas. Você <b>só acessa as conversas depois que o Daniel aprovar</b> e direcionar você para o seu setor."
+    : "Você cria a conta, mas <b>só acessa as conversas depois que o Daniel aprovar</b> e direcionar você para o seu setor — e isso <b>não libera o sistema do RH</b> automaticamente.";
+}
+Array.prototype.forEach.call(document.querySelectorAll('input[name="accountOrigin"]'), function(radio){
+  radio.addEventListener("change", syncSignupOrigin);
+});
+syncSignupOrigin();
+function syncSignupSignature(){
+  var first = $("signupFirstName").value.trim() || "Primeiro nome";
+  var last = $("signupLastName").value.trim() || "Sobrenome";
+  $("signupSignaturePreview").textContent = "*" + first + " " + last + ":*";
+}
+$("signupFirstName").addEventListener("input", syncSignupSignature);
+$("signupLastName").addEventListener("input", syncSignupSignature);
+function validatePasswordPair(passId, confirmId, feedbackId){
+  var pass = $(passId), confirm = $(confirmId), fb = $(feedbackId);
+  if (!confirm.value) {
+    fb.className = "password-feedback"; fb.textContent = "";
+    confirm.classList.remove("field-ok","field-err");
+    confirm.setCustomValidity("");
+    return false;
+  }
+  var match = pass.value === confirm.value;
+  fb.className = "password-feedback show " + (match ? "ok" : "err");
+  fb.textContent = match ? "✓ As senhas coincidem." : "✕ As senhas não coincidem. Confira e tente de novo.";
+  confirm.classList.toggle("field-ok", match);
+  confirm.classList.toggle("field-err", !match);
+  confirm.setCustomValidity(match ? "" : "As senhas não coincidem.");
+  return match;
+}
+["signupPassword","signupPasswordConfirm"].forEach(function(id){
+  $(id).addEventListener("input", function(){ validatePasswordPair("signupPassword","signupPasswordConfirm","signupPasswordFeedback"); });
+});
+["resetPassword","resetPasswordConfirm"].forEach(function(id){
+  $(id).addEventListener("input", function(){ validatePasswordPair("resetPassword","resetPasswordConfirm","resetPasswordFeedback"); });
+});
+function showLoginView(view){
+  $("loginMain").hidden = view !== "main";
+  $("waitingMain").hidden = view !== "waiting";
+  $("forgotMain").hidden = view !== "forgot";
+  $("forgotSentMain").hidden = view !== "sent";
+  $("resetMain").hidden = view !== "reset";
+}
+$("forgotLink").addEventListener("click", function(){
+  $("forgotEmail").value = $("loginEmail").value;
+  showLoginView("forgot");
+  $("forgotEmail").focus();
+});
+$("forgotBack").addEventListener("click", function(){ showLoginView("main"); showLoginTab(false); });
+$("forgotForm").addEventListener("submit", function(e){
+  e.preventDefault();
+  $("forgotSentEmail").textContent = $("forgotEmail").value.trim().toLowerCase();
+  showLoginView("sent");
+});
+$("forgotSentBack").addEventListener("click", function(){ showLoginView("main"); showLoginTab(false); });
+$("forgotOpenLink").addEventListener("click", function(){
+  showLoginView("reset");
+  $("resetPassword").focus();
+});
+$("resetBack").addEventListener("click", function(){ showLoginView("main"); showLoginTab(false); });
+$("resetForm").addEventListener("submit", function(e){
+  e.preventDefault();
+  if (!validatePasswordPair("resetPassword","resetPasswordConfirm","resetPasswordFeedback")) {
+    $("resetPasswordConfirm").focus();
+    return;
+  }
+  showLoginView("main"); showLoginTab(false);
+  $("loginSuccess").hidden = false;
+  $("resetPassword").value = ""; $("resetPasswordConfirm").value = "";
+  validatePasswordPair("resetPassword","resetPasswordConfirm","resetPasswordFeedback");
+  toast("Senha redefinida no protótipo. Outras sessões encerradas — entre com a nova senha.");
+});
+$("loginForm").addEventListener("submit", function(e){
+  e.preventDefault();
+  $("loginScreen").classList.remove("open");
+  toast("Bem-vindo, Daniel · RH · Administrador — login do RH reaproveitado." + (pendingUsers.length ? " Há " + pendingUsers.length + " solicitação(ões) aguardando aprovação." : ""));
+});
+$("signupForm").addEventListener("submit", function(e){
+  e.preventDefault();
+  if (!validatePasswordPair("signupPassword","signupPasswordConfirm","signupPasswordFeedback")) {
+    $("signupPasswordConfirm").focus();
+    toast("As senhas não coincidem — confira a confirmação antes de enviar.");
+    return;
+  }
+  var origin = signupOrigin();
+  var email = $("signupEmail").value.trim().toLowerCase();
+  var firstName = $("signupFirstName").value.trim();
+  var lastName = $("signupLastName").value.trim();
+  var name = firstName + " " + lastName;
+  var whatsapp = $("signupWhatsapp").value.trim();
+  var exists = pendingUsers.some(function(u){ return u.email === email; }) ||
+               TEAM.some(function(u){ return u.email === email; });
+  if (!exists) {
+    pendingUsers.unshift({ firstName: firstName, lastName: lastName, name: name, email: email, whatsapp: whatsapp, sectors: [], role: "Atendente", when: "agora", origin: origin });
+  }
+  $("waitingText").innerHTML = origin === "rh"
+    ? "Seu login do sistema do RH foi reconhecido, mas o <b>acesso ao painel</b> ainda precisa ser liberado. O Daniel aprova seu cadastro e direciona você para o setor pelo qual ficará responsável — suas permissões no RH não mudam."
+    : "Sua conta foi criada, mas você ainda <b>não tem acesso às conversas</b> — e nem ao sistema do RH, que não é liberado automaticamente. O Daniel precisa aprovar seu cadastro e direcionar você para o seu setor.";
+  $("waitingSummary").innerHTML =
+    "<div><span>Primeiro nome</span><b>" + esc(firstName) + "</b></div>" +
+    "<div><span>Sobrenome</span><b>" + esc(lastName) + "</b></div>" +
+    "<div><span>Assinatura nas respostas</span><b>*" + esc(name) + ":*</b></div>" +
+    "<div><span>E-mail</span><b>" + esc(email) + "</b></div>" +
+    "<div><span>WhatsApp</span><b>" + esc(whatsapp) + "</b></div>" +
+    "<div><span>Login</span><b>" + (origin === "rh" ? "Mesmo do sistema do RH" : "Conta nova, só do painel") + "</b></div>" +
+    "<div><span>Sistema do RH</span><b>" + (origin === "rh" ? "Acesso já existente, sem alteração" : "Não liberado") + "</b></div>" +
+    "<div><span>Setor</span><b>A definir pelo Daniel na aprovação</b></div>" +
+    "<div><span>Status</span><b>Aguardando aprovação do Daniel</b></div>";
+  showLoginView("waiting");
+  renderAll(true);
+});
+$("waitingBack").addEventListener("click", function(){
+  showLoginView("main");
+  showLoginTab(false);
+});
+$("logoutBtn").addEventListener("click", function(){
+  closeSettingsMenu();
+  showLoginView("main");
+  showLoginTab(false);
+  $("loginScreen").classList.add("open");
+});
+fillSignupSectors();
+
+renderAll(false);
+</script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="assets/js/painel-elma-data.js"></script>
+</body>
+</html>
