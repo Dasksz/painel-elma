@@ -101,7 +101,7 @@
     (mensagens.data || []).slice().reverse().forEach(function (m) {
       var chave = (m.canal || "elma") + "|" + m.chat_id;
       (porChat[chave] = porChat[chave] || []).push({
-        from: m.de, author: m.autor, text: m.texto, time: hora(m.enviada_em),
+        msgId: m.id, from: m.de, author: m.autor, text: m.texto, time: hora(m.enviada_em),
         sentAt: m.enviada_em, canal: m.canal || "elma",
         mediaTipo: m.midia_tipo || "", mediaArquivo: m.midia_arquivo || "" });
     });
@@ -114,6 +114,34 @@
         preview: c.ultima_mensagem, messages: porChat[(c.canal || "elma") + "|" + c.chat_id] || [],
         events: [{ text: c.canal === "rh" ? "Conversa do número do RH" : (c.status === "waiting" ? "Aguardando humano" : "Com a ELMA"),
                    time: hora(c.ultima_em), kind: c.status === "waiting" ? "hot" : "" }] };
+    });
+    /* Espelhamento WAHA: parte do histórico do RH está copiada no WAHA da
+       ELMA (mesmos IDs de mensagem). Conversa ELMA com 3+ mensagens
+       idênticas às do RH e nenhuma mensagem própria depois da última
+       idêntica é cópia do RH — não é triagem ELMA, sai da apresentação.
+       Nas que continuaram na ELMA, as mensagens espelhadas saem da vista
+       ELMA (pertencem ao canal RH). Nada é apagado no WAHA. */
+    var rhPorChat = {};
+    conversations.forEach(function (c) {
+      if (c.canal === "rh") rhPorChat[c.phone] = c;
+    });
+    conversations = conversations.filter(function (c) {
+      if (c.canal === "rh") return true;
+      var rh = rhPorChat[c.phone];
+      if (!rh) return true;
+      var idsRh = {};
+      rh.messages.forEach(function (m) { if (m.msgId) idsRh[m.msgId] = true; });
+      var iguais = c.messages.filter(function (m) { return m.msgId && idsRh[m.msgId]; });
+      if (iguais.length < 3) return true;
+      var ultIgual = iguais.reduce(function (mx, m) {
+        return m.sentAt > mx ? m.sentAt : mx;
+      }, "");
+      var propriasDepois = c.messages.some(function (m) {
+        return m.sentAt > ultIgual && !(m.msgId && idsRh[m.msgId]);
+      });
+      if (!propriasDepois) return false;
+      c.messages = c.messages.filter(function (m) { return !(m.msgId && idsRh[m.msgId]); });
+      return true;
     });
     if (conversations.length) state.selectedId = conversations[0].id;
     carregado = true;
@@ -233,35 +261,63 @@
   /* Mídia sob demanda: busca os bytes na Edge Function (autenticado)
      e mostra imagem/áudio/vídeo/documento no balão. */
   var midiaCache = {};
+  var midiaFila = [];
+  var midiaAtivas = 0;
+  function buscarMidia(canal, arquivo, tentativa) {
+    return client.auth.getSession().then(function (r) {
+      var sess = r.data.session;
+      return fetch(SUPABASE_URL + "/functions/v1/elma-waha-sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json",
+          "Authorization": "Bearer " + (sess ? sess.access_token : SUPABASE_KEY),
+          "apikey": SUPABASE_KEY },
+        body: JSON.stringify({ action: "media", canal: canal, arquivo: arquivo }),
+      });
+    }).then(function (resp) {
+      if (!resp.ok) throw new Error("midia " + resp.status);
+      return resp.blob();
+    }).catch(function (e) {
+      if (tentativa < 2) {
+        return new Promise(function (res) { setTimeout(res, 800 * tentativa); })
+          .then(function () { return buscarMidia(canal, arquivo, tentativa + 1); });
+      }
+      throw e;
+    });
+  }
+  function processarFilaMidia() {
+    while (midiaAtivas < 3 && midiaFila.length) {
+      var item = midiaFila.shift();
+      midiaAtivas++;
+      item().then(function () { midiaAtivas--; processarFilaMidia(); });
+    }
+  }
   window.carregarMidiasPainel = function () {
-    document.querySelectorAll("[data-media-arquivo]:not([data-media-ok])").forEach(async function (el) {
+    document.querySelectorAll("[data-media-arquivo]:not([data-media-ok])").forEach(function (el) {
       el.setAttribute("data-media-ok", "1");
       var canal = el.getAttribute("data-media-canal");
       var arquivo = el.getAttribute("data-media-arquivo");
       var tipo = (el.getAttribute("data-media-tipo") || "").split(";")[0];
       var chave = canal + "|" + arquivo;
-      try {
-        if (!midiaCache[chave]) {
-          var sess = (await client.auth.getSession()).data.session;
-          var resp = await fetch(SUPABASE_URL + "/functions/v1/elma-waha-sync", {
-            method: "POST",
-            headers: { "Content-Type": "application/json",
-              "Authorization": "Bearer " + (sess ? sess.access_token : SUPABASE_KEY),
-              "apikey": SUPABASE_KEY },
-            body: JSON.stringify({ action: "media", canal: canal, arquivo: arquivo }),
-          });
-          if (!resp.ok) throw new Error("midia " + resp.status);
-          midiaCache[chave] = URL.createObjectURL(await resp.blob());
-        }
-        var url = midiaCache[chave];
-        if (tipo.startsWith("image/")) el.innerHTML = '<a href="' + url + '" target="_blank" rel="noopener"><img src="' + url + '" alt="Imagem da conversa"></a>';
-        else if (tipo.startsWith("audio/")) el.innerHTML = '<audio controls src="' + url + '"></audio>';
-        else if (tipo.startsWith("video/")) el.innerHTML = '<video controls src="' + url + '"></video>';
-        else el.innerHTML = '<a href="' + url + '" target="_blank" rel="noopener">Abrir documento</a>';
-      } catch (e) {
-        el.innerHTML = '<span class="media-loading">[mídia não carregou]</span>';
-      }
+      midiaFila.push(function () {
+        var promessa = midiaCache[chave]
+          ? Promise.resolve(midiaCache[chave])
+          : buscarMidia(canal, arquivo, 1).then(function (blob) {
+              midiaCache[chave] = URL.createObjectURL(blob);
+              return midiaCache[chave];
+            });
+        return promessa.then(function (url) {
+          if (tipo.startsWith("image/")) el.innerHTML = '<a href="' + url + '" target="_blank" rel="noopener"><img src="' + url + '" alt="Imagem da conversa"></a>';
+          else if (tipo.startsWith("audio/")) el.innerHTML = '<audio controls src="' + url + '"></audio>';
+          else if (tipo.startsWith("video/")) el.innerHTML = '<video controls src="' + url + '"></video>';
+          else el.innerHTML = '<a href="' + url + '" target="_blank" rel="noopener">Abrir documento</a>';
+        }).catch(function () {
+          el.removeAttribute("data-media-ok");
+          el.innerHTML = '<span class="media-loading">[mídia não carregou — toque para tentar de novo]</span>';
+          el.onclick = function () { el.innerHTML = '<span class="media-loading">Carregando mídia…</span>'; window.carregarMidiasPainel(); };
+        });
+      });
     });
+    processarFilaMidia();
   };
 
   /* Sessão já aberta entra direto e atualiza a fila. */
