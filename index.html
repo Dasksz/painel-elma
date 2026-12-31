@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png">
-<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon.svg">
+<link rel="apple-touch-icon" href="assets/icons/icon.svg">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0b2340">
 <meta name="mobile-web-app-capable" content="yes">
@@ -719,13 +719,13 @@ svg{flex:none}
   .stat span{font-size:9px}
 }
 
-.loading-overlay{position:fixed;inset:0;z-index:90;display:grid;place-items:center;background:rgba(8,17,29,.55);backdrop-filter:blur(3px)}
+.loading-overlay{position:fixed;inset:0;z-index:90;display:grid;place-items:center;background:linear-gradient(160deg,#081c34,#0b2340 55%,#0e5c2e)}
 .loading-overlay[hidden]{display:none}
-.loading-card{background:var(--panel);color:var(--ink);border-radius:18px;padding:26px 30px;text-align:center;box-shadow:var(--shadow);min-width:230px}
-.loading-card img{width:76px;height:76px;border-radius:20px;animation:elmaBounce 1s ease-in-out infinite}
+.loading-card{color:#fff;text-align:center;padding:20px;width:min(320px,86vw)}
+.loading-card img{width:128px;height:128px;border-radius:34px;animation:elmaBounce 1.2s ease-in-out infinite}
 .loading-card p{margin:12px 0 4px;font-weight:700;font-size:16px}
-.loading-card small{color:var(--muted)}
-.spinner{width:30px;height:30px;margin:14px auto 0;border-radius:50%;border:4px solid var(--line);border-top-color:#159947;animation:elmaSpin .8s linear infinite}
+.loading-card small{color:#bcd0e6}
+.progress{height:5px;border-radius:99px;background:rgba(255,255,255,.22);overflow:hidden;margin:22px auto 0;width:240px;max-width:80vw}.progress i{display:block;height:100%;width:40%;border-radius:99px;background:#25d366;animation:elmaBar 1.3s ease-in-out infinite}@keyframes elmaBar{0%{transform:translateX(-110%)}100%{transform:translateX(280%)}}
 @keyframes elmaSpin{to{transform:rotate(360deg)}}
 @keyframes elmaBounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
 </style>
@@ -733,10 +733,10 @@ svg{flex:none}
 <body>
 <div class="loading-overlay" id="loadingOverlay" role="status" aria-live="polite">
   <div class="loading-card">
-    <img src="assets/icons/icon-192.png" alt="">
-    <p>Carregando conversas…</p>
-    <small>Sincronizando com o WhatsApp da ELMA</small>
-    <div class="spinner" aria-hidden="true"></div>
+    <img src="assets/icons/icon.svg" alt="">
+    <p>ELMA · Atendimento</p>
+    <small>Carregando suas conversas…</small>
+    <div class="progress" aria-hidden="true"><i></i></div>
   </div>
 </div>
 
@@ -747,7 +747,7 @@ svg{flex:none}
     <div class="brand">
       <span class="brand-deco" aria-hidden="true"></span>
       <div class="brand-row">
-        <img class="brand-logo" src="assets/icons/icon-192.png" alt="" aria-hidden="true">
+        <img class="brand-logo" src="assets/icons/icon.svg" alt="" aria-hidden="true">
         <div>
           <h1>ELMA · Atendimento</h1>
           <p>Chamados do WhatsApp da PRIME</p>
@@ -861,7 +861,7 @@ svg{flex:none}
 <div class="login-screen open" id="loginScreen" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
   <div class="login-card">
     <div class="login-brand">
-      <img class="brand-logo" src="assets/icons/icon-192.png" alt="" aria-hidden="true">
+      <img class="brand-logo" src="assets/icons/icon.svg" alt="" aria-hidden="true">
       <div><h2 id="loginTitle">ELMA · Atendimento</h2><p>Painel de chamados do WhatsApp da PRIME</p></div>
     </div>
     <div id="loginMain">
