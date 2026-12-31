@@ -239,7 +239,7 @@
       var ov = document.getElementById("loadingOverlay"); if (ov) ov.hidden = true;
       progressoAtual = 0;
       var msg = (error && /invalid login credentials/i.test(error.message || ""))
-        ? "E-mail ou senha não conferem com o Evolution. É a senha do ANUAL-EVOLUTION, não a do sistema do RH. Confira e tente de novo."
+        ? "Login ou senha não conferem. Confira e tente de novo."
         : "Não consegui entrar agora (" + ((error && error.message) || "sem sessão") + "). Confira a internet e tente de novo.";
       if (caixaErro) { caixaErro.textContent = msg; caixaErro.hidden = false; }
       toast(msg); return;

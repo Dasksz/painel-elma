@@ -895,23 +895,17 @@ svg{flex:none}
       <div><h2 id="loginTitle">ELMA · Atendimento</h2><p>Painel de chamados do WhatsApp da PRIME</p></div>
     </div>
     <div id="loginMain">
-      <div class="login-reuse">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
-        <div><b>Use o mesmo login do Evolution</b>
-        <span>Mesmo e-mail e mesma senha do ANUAL-EVOLUTION — não é a senha do sistema do RH. O setor e o papel aqui no painel são definidos à parte.</span></div>
-      </div>
       <div class="login-tabs" role="group" aria-label="Entrar ou solicitar acesso">
         <button type="button" id="tabLogin" aria-pressed="true">Entrar</button>
         <button type="button" id="tabSignup" aria-pressed="false">Solicitar acesso</button>
       </div>
       <div class="success-box" id="loginSuccess" hidden><b>Senha redefinida.</b> Entre com a nova senha. Por segurança, as outras sessões foram encerradas.</div>
       <form class="login-form" id="loginForm">
-        <label>E-mail do Evolution<input type="email" id="loginEmail" value="danielcezar@primedistribuicaoba.com.br" required autocomplete="email"></label>
-        <label>Senha do Evolution<input type="password" id="loginPassword" placeholder="Sua senha" required autocomplete="current-password"></label>
+        <label>Login<input type="email" id="loginEmail" value="danielcezar@primedistribuicaoba.com.br" required autocomplete="email"></label>
+        <label>Senha<input type="password" id="loginPassword" placeholder="Sua senha" required autocomplete="current-password"></label>
         <button class="forgot-link" type="button" id="forgotLink">Esqueci minha senha</button>
         <div class="login-error" id="loginError" role="alert" hidden></div>
         <button class="login-submit" type="submit" id="loginSubmit">Entrar no painel</button>
-        <p class="login-note">Etapa 3: assumir e responder pelo painel — ELMA pelo número da ELMA, assinado; RH pelo número do RH. Envio em modo de teste até liberar.</p>
       </form>
       <form class="login-form" id="signupForm" hidden>
         <div class="account-choice" role="radiogroup" aria-label="Você já tem acesso ao sistema do RH?">
