@@ -1,13 +1,13 @@
-/* Painel ELMA — etapas 1 e 2.
+/* Painel ELMA — etapas 1, 2 e 3 (assumir/responder/encerrar).
    Banco: Supabase EVOLUÇÃO ANUAL (não o RH PRIME). Chave publicável;
    o acesso é controlado por RLS + login. Chave do WAHA nunca vem ao cliente:
    a leitura das conversas é feita pela Edge Function elma-waha-sync.
-   Etapa 2 é SOMENTE LEITURA: ninguém responde pelo painel ainda. */
+   Etapa 3: envio pela Edge Function, com trava de teste no servidor. */
 (function () {
   var SUPABASE_URL = "https://vawrdqreibhlfsfvxbpv.supabase.co";
   var SUPABASE_KEY = "sb_publishable_FS_qFjQHNy87SXjpyZZy2g_ICWQiVes";
   var client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-  var carregado = false, salvando = null, progressoAtual = 0, progressoTimer = null;
+  var carregado = false, salvando = null, progressoAtual = 0, progressoTimer = null, meuEmail = "";
   /* Porcentagem por etapas reais: sessão → fila salva → sincronização WAHA → conversas. */
   function setProgresso(alvo, rotulo) {
     var bar = document.getElementById("loadingBar"), pct = document.getElementById("loadingPct"),
@@ -109,7 +109,11 @@
       return { id: (c.canal || "elma") + "|" + c.chat_id, canal: c.canal || "elma", name: (c.nome && !/^[+\d\s()-]+$/.test(c.nome)) ? c.nome : formatarTelefone(c.telefone), business: c.telefone,
         phone: c.telefone, color: CORES[i % CORES.length], ticket: "",
         sector: c.setor || "Triagem", subject: c.assunto || "",
-        priority: "Normal", status: c.status, owner: c.responsavel,
+        priority: "Normal",
+        status: c.assumido_email
+          ? (c.assumido_email.toLowerCase() === meuEmail ? "human-me" : "human-other")
+          : c.status,
+        owner: c.assumido_por || c.responsavel,
         unread: c.nao_lidas || 0, time: hora(c.ultima_em),
         preview: c.ultima_mensagem, messages: porChat[(c.canal || "elma") + "|" + c.chat_id] || [],
         events: [{ text: c.canal === "rh" ? "Conversa do número do RH" : (c.status === "waiting" ? "Aguardando humano" : "Com a ELMA"),
@@ -204,7 +208,7 @@
       var r = await comTimeout(client.functions.invoke("elma-waha-sync"), 30000, "waha");
       if (r.error) throw r.error;
       await carregar();
-      toast("Filas atualizadas: ELMA " + ((r.data && r.data.canais && r.data.canais.elma) || 0) + " · RH " + ((r.data && r.data.canais && r.data.canais.rh) || 0) + " conversas, só leitura.");
+      toast("Filas atualizadas: ELMA " + ((r.data && r.data.canais && r.data.canais.elma) || 0) + " · RH " + ((r.data && r.data.canais && r.data.canais.rh) || 0) + " conversas.");
     } catch (e) {
       toast("Não consegui atualizar do WAHA agora; mostrando a última fila sincronizada.");
     }
@@ -228,6 +232,7 @@
       var ov = document.getElementById("loadingOverlay"); if (ov) ov.hidden = true;
       toast("Login não aceito ou demorou demais: confira e-mail, senha e internet."); return;
     }
+    meuEmail = email;
     document.getElementById("loginScreen").classList.remove("open");
     await sincronizar();
   }, true);
@@ -250,13 +255,21 @@
     await client.auth.signOut();
   }, true);
 
-  /* Etapa 2 é só leitura: enviar/assumir ainda não saem do painel. */
-  document.addEventListener("click", function (e) {
-    if (e.target.closest("#sendBtn")) {
-      e.preventDefault(); e.stopImmediatePropagation();
-      toast("Etapa 2 é só leitura: responder pelo painel entra na etapa 3.");
+  /* Etapa 3: assumir/responder/encerrar via Edge Function (autenticado).
+     A trava de teste fica no servidor: número não liberado não recebe. */
+  window.painelAcao = async function (action, conversa, texto) {
+    var chatId = conversa.id.split("|").slice(1).join("|");
+    var r = await comTimeout(client.functions.invoke("elma-waha-sync", {
+      body: { action: action, canal: conversa.canal, chat_id: chatId, texto: texto || "" },
+    }), 45000, "acao");
+    if (r.error) {
+      var detalhe = "";
+      try { detalhe = (await r.error.context.json()).error || ""; } catch (e) {}
+      throw new Error(detalhe || "Não consegui concluir agora. Nada foi enviado.");
     }
-  }, true);
+    return r.data;
+  };
+  window.painelRecarregar = function () { return carregar(); };
 
   /* Mídia sob demanda: busca os bytes na Edge Function (autenticado)
      e mostra imagem/áudio/vídeo/documento no balão. */
@@ -346,6 +359,7 @@
   setProgresso(15, "Verificando sua sessão…");
   comTimeout(client.auth.getSession(), 8000, "sessao").then(async function (r) {
     if (!r.data.session) { var ov2 = document.getElementById("loadingOverlay"); if (ov2) ov2.hidden = true; return; }
+    meuEmail = (r.data.session.user.email || "").toLowerCase();
     document.getElementById("loginScreen").classList.remove("open");
     await sincronizar();
   }).catch(function () {

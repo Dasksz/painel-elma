@@ -1,6 +1,8 @@
-// Painel ELMA — sincroniza chamados dos dois WAHA (SOMENTE LEITURA).
-// Canal "elma": número da ELMA (waha_1). Canal "rh": número do RH
-// (waha_2, colaboradores). Nenhuma mensagem é enviada por aqui.
+// Painel ELMA — sincroniza chamados dos dois WAHA e, na etapa 3,
+// assume/responde/encerra pelo painel.
+// Canal "elma": número da ELMA (waha_1), resposta assinada e ELMA
+// pausada no chamado. Canal "rh": número do RH (waha_2).
+// Envio com trava: modo 'teste' só envia para envio_teste_numeros.
 // Chaves ficam nos secrets da função, nunca no cliente.
 // Deploy: projeto EVOLUÇÃO ANUAL (vawrdqreibhlfsfvxbpv), não o RH PRIME.
 import { createClient } from "jsr:@supabase/supabase-js@2";
@@ -77,6 +79,12 @@ Deno.serve(async (req) => {
     });
   }
 
+
+  // Etapa 3: assumir / responder / encerrar pelo painel.
+  if (["take", "send", "release"].includes(body?.action)) {
+    return await acaoPainel(supabase, userData.user, body);
+  }
+
   const { data: regras } = await supabase
     .from("elma_direcionamento").select("palavras,setor").order("ordem");
   const setorDe = (texto: string) => {
@@ -139,6 +147,16 @@ async function sincronizarCanal(
   } catch { /* segue sem nomes da agenda */ }
   const nomeDe = (chatId: string) => nomes.get(chatId) || nomes.get(chatId.split("@")[0]) || "";
 
+  // Quem assumiu pelo painel não é sobrescrito pela sincronização;
+  // pausa vencida (sem atividade) devolve a conversa automaticamente.
+  const { data: existentes } = await supabase.from("elma_chamados")
+    .select("chat_id,assumido_por,assumido_email,ultima_atividade_humano,telefone")
+    .eq("canal", canal.nome);
+  const assumidos = new Map((existentes ?? []).map((c: any) => [c.chat_id, c]));
+  const { data: cfgRetorno } = await supabase.from("elma_config")
+    .select("valor").eq("chave", "retorno_automatico_minutos").maybeSingle();
+  const retornoMin = Number(cfgRetorno?.valor ?? 15) || 15;
+
   let sincronizados = 0;
   const fila = [...chats];
   async function trabalhador() {
@@ -148,14 +166,31 @@ async function sincronizarCanal(
     if (!chatId || chatId.endsWith("@g.us") || chatId === "status@broadcast") continue;
     const last = chat.lastMessage ?? {};
     const aguardando = last.fromMe === false;
+    const atual = assumidos.get(chatId);
+    let assumido = atual?.assumido_email ? atual : null;
+    if (assumido?.ultima_atividade_humano &&
+        Date.now() - new Date(assumido.ultima_atividade_humano).getTime() > retornoMin * 60000) {
+      await supabase.from("elma_chamados").update({
+        assumido_por: null, assumido_email: null, assumido_em: null,
+      }).eq("canal", canal.nome).eq("chat_id", chatId);
+      if (canal.nome === "elma" && assumido.telefone) {
+        await supabase.from("elma_painel_pausas").delete().eq("telefone", assumido.telefone);
+      }
+      await supabase.from("elma_eventos").insert({
+        canal: canal.nome, chat_id: chatId, tipo: "expirou",
+        ator_nome: assumido.assumido_por ?? "", ator_email: assumido.assumido_email ?? "",
+        detalhe: `sem atividade por ${retornoMin} min`,
+      });
+      assumido = null;
+    }
     const { error } = await supabase.from("elma_chamados").upsert({
       canal: canal.nome,
       chat_id: chatId,
       nome: nomeDe(chatId),
       telefone: chatId.split("@")[0],
       setor: canal.nome === "rh" ? "RH" : setorDe(last.body ?? ""),
-      status: aguardando ? "waiting" : (canal.nome === "rh" ? "human-other" : "bot"),
-      responsavel: aguardando ? "—" : canal.rotulo,
+      status: assumido ? "human" : (aguardando ? "waiting" : (canal.nome === "rh" ? "human-other" : "bot")),
+      responsavel: assumido ? (assumido.assumido_por ?? "Humano") : (aguardando ? "—" : canal.rotulo),
       ultima_mensagem: (last.fromMe ? `${canal.rotulo}: ` : "") +
         (last.body ?? (last.hasMedia ? "[mídia]" : "")),
       ultima_em: last.timestamp ? new Date(last.timestamp * 1000).toISOString() : null,
@@ -188,7 +223,23 @@ async function sincronizarCanal(
         enviada_em: m.timestamp ? new Date(m.timestamp * 1000).toISOString() : null,
       };
     });
-    if (rows.length) await supabase.from("elma_mensagens").upsert(rows, { onConflict: "canal,id" });
+    if (rows.length) {
+      await supabase.from("elma_mensagens").upsert(rows, { onConflict: "canal,id" });
+      // Mensagem enviada pelo painel pode ter entrado com id temporário;
+      // quando a cópia real do WAHA chega, a temporária sai (sem duplicar).
+      const textosReais = rows.filter((r: any) => r.de !== "client").map((r: any) => r.texto);
+      if (textosReais.length) {
+        const { data: temps } = await supabase.from("elma_mensagens")
+          .select("id,texto").eq("canal", canal.nome).eq("chat_id", chatId)
+          .like("id", "painel-%");
+        for (const t of temps ?? []) {
+          if (textosReais.includes(t.texto)) {
+            await supabase.from("elma_mensagens").delete()
+              .eq("canal", canal.nome).eq("id", t.id);
+          }
+        }
+      }
+    }
    }
   }
   await Promise.all(Array.from({ length: 8 }, trabalhador));
@@ -225,4 +276,138 @@ async function ocultarEspelhadas(
     ocultadas++;
   }
   return ocultadas;
+}
+
+
+async function acaoPainel(
+  supabase: ReturnType<typeof createClient>,
+  user: { email?: string },
+  body: any,
+): Promise<Response> {
+  const json = (obj: unknown, status = 200) =>
+    new Response(JSON.stringify(obj), {
+      status, headers: { ...cors, "Content-Type": "application/json" },
+    });
+  const canalNome = body.canal === "rh" ? "rh" : "elma";
+  const canal = canais().find((c) => c.nome === canalNome);
+  const chatId = String(body.chat_id ?? "");
+  if (!canal || !/^[\w.-]+@(c\.us|lid)$/.test(chatId)) {
+    return json({ error: "conversa inválida" }, 400);
+  }
+  const email = (user.email ?? "").toLowerCase();
+  const { data: perfil } = await supabase.from("elma_usuarios")
+    .select("*").ilike("email", email).eq("ativo", true).maybeSingle();
+  if (!perfil) return json({ error: "usuário sem acesso ao painel" }, 403);
+  const nome = `${perfil.primeiro_nome} ${perfil.sobrenome}`.trim();
+  const { data: chamado } = await supabase.from("elma_chamados")
+    .select("*").eq("canal", canalNome).eq("chat_id", chatId).maybeSingle();
+  if (!chamado) return json({ error: "chamado não encontrado" }, 404);
+  const telefone = String(chamado.telefone ?? chatId.split("@")[0]).replace(/\D/g, "");
+  const agora = new Date().toISOString();
+  const { data: cfgRows } = await supabase.from("elma_config").select("chave,valor");
+  const cfg = new Map((cfgRows ?? []).map((c: any) => [c.chave, c.valor]));
+  const retornoMin = Number(cfg.get("retorno_automatico_minutos") ?? 15) || 15;
+  const expira = new Date(Date.now() + retornoMin * 60000).toISOString();
+  const evento = (tipo: string, detalhe = "") =>
+    supabase.from("elma_eventos").insert({
+      canal: canalNome, chat_id: chatId, tipo,
+      ator_nome: nome, ator_email: email, detalhe,
+    });
+
+  if (body.action === "take") {
+    if (chamado.assumido_email && chamado.assumido_email.toLowerCase() !== email) {
+      return json({ error: `${chamado.assumido_por ?? "Outra pessoa"} já assumiu esta conversa` }, 409);
+    }
+    await supabase.from("elma_chamados").update({
+      status: "human", responsavel: nome,
+      assumido_por: nome, assumido_email: email,
+      assumido_em: chamado.assumido_em ?? agora,
+      ultima_atividade_humano: agora, nao_lidas: 0,
+    }).eq("canal", canalNome).eq("chat_id", chatId);
+    if (canalNome === "elma" && telefone) {
+      await supabase.from("elma_painel_pausas").upsert({
+        telefone, chat_id: chatId, assumido_por: nome,
+        assumido_email: email, assumido_em: agora, expira_em: expira,
+      }, { onConflict: "telefone" });
+    }
+    await evento("assumiu", canalNome === "elma" ? "ELMA pausada neste chamado" : "número do RH");
+    return json({ ok: true, assumido_por: nome, canal: canalNome });
+  }
+
+  const souDono = chamado.assumido_email?.toLowerCase() === email;
+  if (!souDono && perfil.papel !== "Administrador") {
+    return json({ error: "assuma a conversa antes de responder" }, 409);
+  }
+
+  // Trava de teste: em modo 'teste' só envia para números liberados.
+  const envioLiberado = () => {
+    if (cfg.get("envio_painel_modo") === "producao") return true;
+    const lista = cfg.get("envio_teste_numeros");
+    return Array.isArray(lista) &&
+      lista.map((n: unknown) => String(n).replace(/\D/g, "")).includes(telefone);
+  };
+
+  if (body.action === "release") {
+    let avisoEnviado = false;
+    if (canalNome === "elma" && body.enviar_aviso !== false && envioLiberado()) {
+      const texto = String(cfg.get("mensagem_encerramento") ?? "").trim();
+      if (texto) avisoEnviado = await enviarWaha(canal, chatId, texto);
+    }
+    await supabase.from("elma_chamados").update({
+      status: canalNome === "elma" ? "bot" : "human-other",
+      responsavel: canalNome === "elma" ? "ELMA" : "RH",
+      assumido_por: null, assumido_email: null, assumido_em: null,
+    }).eq("canal", canalNome).eq("chat_id", chatId);
+    if (canalNome === "elma" && telefone) {
+      await supabase.from("elma_painel_pausas").delete().eq("telefone", telefone);
+    }
+    await evento(canalNome === "elma" ? "devolveu" : "encerrou",
+      avisoEnviado ? "aviso de encerramento enviado" : "sem aviso enviado");
+    return json({ ok: true, aviso_enviado: avisoEnviado, modo: cfg.get("envio_painel_modo") ?? "teste" });
+  }
+
+  // send
+  const texto = String(body.texto ?? "").trim();
+  if (!texto || texto.length > 2000) return json({ error: "texto inválido" }, 400);
+  if (!souDono) return json({ error: "assuma a conversa antes de responder" }, 409);
+  if (!envioLiberado()) {
+    return json({
+      error: "Envio em modo de teste: este número ainda não está liberado. " +
+        "Nada foi enviado.",
+      modo: "teste",
+    }, 403);
+  }
+  const assinado = `*${nome}:* ${texto}`;
+  const wahaId = await enviarWaha(canal, chatId, assinado);
+  if (!wahaId) return json({ error: "WAHA não aceitou o envio; nada foi registrado como enviado" }, 502);
+  const msgId = typeof wahaId === "string" && wahaId ? wahaId : `painel-${crypto.randomUUID()}`;
+  await supabase.from("elma_mensagens").upsert({
+    canal: canalNome, id: msgId, chat_id: chatId, de: "human",
+    autor: nome, texto: assinado, enviada_em: agora,
+  }, { onConflict: "canal,id" });
+  await supabase.from("elma_chamados").update({
+    ultima_mensagem: assinado.slice(0, 200), ultima_em: agora,
+    ultima_atividade_humano: agora, nao_lidas: 0,
+  }).eq("canal", canalNome).eq("chat_id", chatId);
+  if (canalNome === "elma" && telefone) {
+    await supabase.from("elma_painel_pausas")
+      .update({ expira_em: expira }).eq("telefone", telefone);
+  }
+  await evento("enviou", texto.slice(0, 120));
+  return json({ ok: true, id: msgId, canal: canalNome });
+}
+
+async function enviarWaha(canal: Canal, chatId: string, texto: string): Promise<string | boolean> {
+  try {
+    const r = await fetch(`${canal.base}/api/sendText`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Api-Key": canal.key },
+      body: JSON.stringify({ session: "default", chatId, text: texto }),
+      signal: AbortSignal.timeout(30000),
+    });
+    if (!r.ok) return false;
+    const data = await r.json().catch(() => ({}));
+    const id = data?.id?._serialized ?? data?.id?.id ?? data?.id ?? "";
+    return typeof id === "string" && id ? id : true;
+  } catch { return false; }
 }

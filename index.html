@@ -909,7 +909,7 @@ svg{flex:none}
         <label>Senha do sistema do RH<input type="password" id="loginPassword" placeholder="Sua senha" required autocomplete="current-password"></label>
         <button class="forgot-link" type="button" id="forgotLink">Esqueci minha senha</button>
         <button class="login-submit" type="submit">Entrar no painel</button>
-        <p class="login-note">Etapas 1 e 2: configurações salvas no banco e fila real do WhatsApp da ELMA, <b>somente leitura</b> — responder pelo painel entra na etapa 3.</p>
+        <p class="login-note">Etapa 3: assumir e responder pelo painel — ELMA pelo número da ELMA, assinado; RH pelo número do RH. Envio em modo de teste até liberar.</p>
       </form>
       <form class="login-form" id="signupForm" hidden>
         <div class="account-choice" role="radiogroup" aria-label="Você já tem acesso ao sistema do RH?">
@@ -1246,12 +1246,12 @@ function renderChatHead() {
   var c = selected();
   var unread = c.unread > 0;
   var mainAction = "";
-  if (c.canal !== "rh" && (c.status === "waiting" || c.status === "bot")) {
+  if (c.status === "waiting" || c.status === "bot" || (c.canal === "rh" && c.status === "human-other")) {
     mainAction = '<button type="button" class="btn take" id="takeBtn">' + icon("hand") +
       '<span class="btn-label">Assumir conversa</span></button>';
   } else if (c.status === "human-me") {
     mainAction = '<button type="button" class="btn release" id="releaseBtn">' + icon("bot") +
-      '<span class="btn-label">Encerrar e devolver à ELMA</span></button>';
+      '<span class="btn-label">' + (c.canal === "rh" ? "Encerrar atendimento" : "Encerrar e devolver à ELMA") + "</span></button>";
   }
   $("chatHead").innerHTML =
     '<button type="button" class="icon-btn back-btn" id="backBtn" aria-label="Voltar para a lista">' + icon("back", 20) + "</button>" +
@@ -1277,7 +1277,10 @@ function renderStrip() {
   var c = selected();
   var html = "";
   if (c.canal === "rh") {
-    html = icon("phone") + "<span>Conversa do <b>número do RH</b> com o colaborador — somente leitura no painel por enquanto.</span>";
+    html = icon("phone") + "<span>Conversa do <b>número do RH</b> com o colaborador." +
+      (c.status === "human-me" ? " Você assumiu — responda pelo painel, sai pelo número do RH assinado." :
+       c.status === "human-other" && c.owner && c.owner !== "RH" ? " " + esc(c.owner) + " assumiu esta conversa." :
+       " Assuma para responder pelo painel.") + "</span>";
     var stripRh = $("controlStrip");
     stripRh.className = "control-strip human";
     stripRh.innerHTML = html;
@@ -1362,9 +1365,11 @@ var QUICK = [
 function renderComposer() {
   var c = selected();
   var zone = $("composerZone");
-  if (c.canal === "rh") {
+  if (c.canal === "rh" && c.status !== "human-me") {
     zone.innerHTML = '<div class="locked-box">' + icon("phone", 22) +
-      "<p><b>Conversa do número do RH — somente leitura.</b> Responder pelo painel ainda não está liberado; por enquanto, responda pelo WhatsApp do RH como hoje.</p></div>";
+      "<p><b>Conversa do número do RH.</b> Assuma para responder pelo painel — a resposta sai pelo <b>próprio número do RH</b>, assinada com seu nome.</p>" +
+      '<button type="button" class="btn take" id="takeBtn2">' + icon("hand") + "Assumir e responder</button></div>";
+    $("takeBtn2").addEventListener("click", takeOver);
     return;
   }
   if (c.status === "human-me") {
@@ -1379,7 +1384,7 @@ function renderComposer() {
         '<button type="button" class="send-btn" id="sendBtn" aria-label="Enviar mensagem">' + icon("send", 20) + "</button>" +
       "</div>" +
       '<p class="composer-hint">' + icon("phone", 13) +
-        "<span>A resposta sai pelo <b>próprio número da ELMA</b>, via API/WAHA pelo painel — <b>não por outro número</b> — sempre assinada <b>*Daniel César:*</b>. Enter envia · Shift+Enter quebra a linha.</span></p>";
+        "<span>A resposta sai pelo <b>próprio número " + (c.canal === "rh" ? "do RH" : "da ELMA") + "</b>, via API/WAHA pelo painel — <b>não por outro número</b> — sempre assinada <b>*Daniel César:*</b>. Enter envia · Shift+Enter quebra a linha.</span></p>";
     var input = $("composerInput");
     input.addEventListener("keydown", function (e) {
       if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); }
@@ -1443,7 +1448,7 @@ function renderDetails() {
       "<dt>Não lidas</dt><dd>" + (unread ? c.unread + " mensagem(ns)" : "nenhuma") + "</dd>" +
       "<dt>Telefone</dt><dd>" + esc(c.phone) + "</dd>" +
       "<dt>Origem</dt><dd>" + (c.canal === "rh" ? "Número do RH (colaboradores)" : "Triagem da ELMA → fila de " + esc(c.sector)) + "</dd>" +
-      "<dt>Resposta</dt><dd>" + (c.canal === "rh" ? "Somente leitura no painel" : "Pelo número da ELMA · API/WAHA") + "</dd>" +
+      "<dt>Resposta</dt><dd>" + (c.canal === "rh" ? "Pelo número do RH · API/WAHA" : "Pelo número da ELMA · API/WAHA") + "</dd>" +
     "</dl>" +
     "<h3>Ações</h3>" +
     '<button type="button" class="btn" id="detailToggleRead">' + icon(unread ? "mailOpen" : "mail") +
@@ -1452,17 +1457,16 @@ function renderDetails() {
       SECTORS.filter(function(sec){ return sec !== c.sector; }).map(function(sec){
         return '<option value="' + esc(sec) + '">Transferir p/ ' + esc(sec) + "</option>";
       }).join("") + '</select><button type="button" class="btn" id="transferBtn">Transferir</button></div>' +
-    (c.canal !== "rh" && (c.status === "waiting" || c.status === "bot")
+    (c.status !== "human-me"
       ? '<button type="button" class="btn take" id="detailTake">' + icon("hand") + "Assumir conversa</button>" : "") +
     (c.status === "human-me"
-      ? '<button type="button" class="btn release" id="detailRelease">' + icon("bot") + "Encerrar e devolver à ELMA</button>" : "") +
+      ? '<button type="button" class="btn release" id="detailRelease">' + icon("bot") + (c.canal === "rh" ? "Encerrar atendimento" : "Encerrar e devolver à ELMA") + "</button>" : "") +
     "<h3>Histórico do chamado</h3>" +
     '<ul class="timeline">' + c.events.map(function (e) {
       return '<li class="' + e.kind + '"><span class="tdot"></span><span>' + esc(e.text) +
         "<time>" + esc(e.time) + "</time></span></li>";
     }).join("") + "</ul>" +
-    '<p class="note">Protótipo visual com dados de exemplo: nada aqui é enviado de verdade. ' +
-      "Novo fluxo: a ELMA tria e redireciona para a fila do setor neste painel; o responsável assume (a ELMA pausa só nesta conversa) e responde pelo <b>próprio número da ELMA</b> via API/WAHA, assinado com nome e sobrenome — nunca por outro número. Encerrar devolve ao bot; transferir muda a fila mantendo o histórico.</p>";
+    '<p class="note">A ELMA tria e redireciona para a fila do setor neste painel; o responsável assume (a ELMA pausa só nesta conversa) e responde pelo <b>próprio número da ELMA</b> via API/WAHA, assinado com nome e sobrenome — nunca por outro número. No canal RH, responde pelo número do RH. Encerrar devolve ao bot; transferir muda a fila mantendo o histórico.</p>";
 
   $("detailToggleRead").addEventListener("click", function () { toggleRead(c, true); });
   $("transferBtn").addEventListener("click", function () {
@@ -1502,7 +1506,7 @@ function renderViewChrome(){
   $("elmaTabBadge").textContent = elmaWaiting ? String(elmaWaiting) : "";
   $("elmaTabBadge").title = elmaWaiting + " triagem(ns) aguardando humano em todos os setores";
   $("viewNote").innerHTML = isRh
-    ? "<b>Aba RH — número do RH.</b> Conversas reais com os colaboradores pelo número do RH, somente leitura por enquanto."
+    ? "<b>Aba RH — número do RH.</b> Conversas reais com os colaboradores; assuma para responder pelo painel."
     : "<b>Aba ELMA — triagens e todos os atendimentos.</b> Conversas do número da ELMA; use as sub-abas por setor.";
   if (isRh) {
     $("sectorFilters").innerHTML = "";
@@ -1952,45 +1956,65 @@ function toggleRead(c, fromChat) {
   renderAll(true);
 }
 
-function takeOver() {
+async function takeOver() {
   var c = selected();
+  if (!window.painelAcao) { toast("Painel ainda carregando; tente de novo em instantes."); return; }
+  try {
+    await window.painelAcao("take", c);
+  } catch (e) { toast(e.message); return; }
   c.status = "human-me";
-  c.owner = "Daniel (você)";
+  c.owner = "Daniel César";
   c.unread = 0;
   autoReturnSeconds = autoReturnMinutes * 60;
-  c.messages.push({ from: "system", text: "Você assumiu a conversa da fila de " + c.sector + " · ELMA pausada neste chamado · suas respostas saem pelo próprio número da ELMA", time: nowTime() });
+  c.messages.push({ from: "system", text: c.canal === "rh"
+    ? "Você assumiu a conversa do número do RH · suas respostas saem pelo próprio número do RH"
+    : "Você assumiu a conversa da fila de " + c.sector + " · ELMA pausada neste chamado · suas respostas saem pelo próprio número da ELMA", time: nowTime() });
   c.events.unshift({ text: "Daniel assumiu a conversa", time: nowTime(), kind: "ok" });
-  c.preview = "Você assumiu o atendimento.";
-  c.time = nowTime();
   renderAll(true);
   var input = $("composerInput");
   if (input) input.focus();
-  toast("Você assumiu " + c.name + " (fila de " + c.sector + "). Responda pelo painel: sai pelo número da ELMA, assinado *Daniel César:*.");
+  toast("Você assumiu " + c.name + ". Responda pelo painel: sai pelo número " +
+    (c.canal === "rh" ? "do RH" : "da ELMA") + ", assinado *Daniel César:*.");
 }
 
-function releaseToBot() {
+async function releaseToBot() {
   var c = selected();
-  c.status = "bot";
-  c.owner = "ELMA";
-  c.messages.push({ from: "system", text: "Atendimento humano encerrado · ELMA retomou a conversa", time: nowTime() });
-  c.messages.push({
-    from: "elma", author: "ELMA",
-    text: closingMessage,
-    time: nowTime()
-  });
-  c.events.unshift({ text: "Atendimento humano encerrado · ELMA retomou", time: nowTime(), kind: "ok" });
-  c.preview = "ELMA: Atendimento humano encerrado. Se precisar…";
-  c.time = nowTime();
+  if (!window.painelAcao) { toast("Painel ainda carregando; tente de novo em instantes."); return; }
+  var r;
+  try {
+    r = await window.painelAcao("release", c);
+  } catch (e) { toast(e.message); return; }
+  var eraRh = c.canal === "rh";
+  c.status = eraRh ? "human-other" : "bot";
+  c.owner = eraRh ? "RH" : "ELMA";
+  c.messages.push({ from: "system", text: eraRh
+    ? "Atendimento humano encerrado no número do RH"
+    : "Atendimento humano encerrado · ELMA retomou a conversa", time: nowTime() });
+  if (!eraRh && r && r.aviso_enviado) {
+    c.messages.push({ from: "elma", author: "ELMA", text: closingMessage, time: nowTime() });
+  }
+  c.events.unshift({ text: eraRh ? "Atendimento encerrado" : "Atendimento humano encerrado · ELMA retomou", time: nowTime(), kind: "ok" });
   navClose("overlay");
   renderAll(true);
-  toast("Conversa devolvida à ELMA, com o aviso enviado ao cliente.");
+  toast(eraRh ? "Atendimento encerrado."
+    : "Conversa devolvida à ELMA" + (r && r.aviso_enviado ? ", com o aviso enviado ao cliente." : " (aviso não enviado: envio em modo de teste)."));
 }
 
-function sendMessage() {
+async function sendMessage() {
   var c = selected();
   var input = $("composerInput");
   var text = input.value.trim();
   if (!text) return;
+  if (!window.painelAcao) { toast("Painel ainda carregando; tente de novo em instantes."); return; }
+  var btn = $("sendBtn");
+  if (btn) btn.disabled = true;
+  try {
+    await window.painelAcao("send", c, text);
+  } catch (e) {
+    if (btn) btn.disabled = false;
+    toast(e.message);
+    return;
+  }
   c.messages.push({ from: "human", author: "Daniel César", text: text, time: nowTime() });
   c.preview = "*Daniel César:* " + text;
   c.time = nowTime();
@@ -1998,7 +2022,8 @@ function sendMessage() {
   renderAll(true);
   var next = $("composerInput");
   if (next) next.focus();
-  toast("Enviada pelo próprio número da ELMA (API/WAHA), assinada *Daniel César:* — sem outro número.");
+  toast("Enviada pelo próprio número " + (c.canal === "rh" ? "do RH" : "da ELMA") +
+    " (API/WAHA), assinada *Daniel César:* — sem outro número.");
 }
 
 /* ---------- Simulação de entrada ---------- */

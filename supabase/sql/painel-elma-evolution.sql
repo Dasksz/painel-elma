@@ -184,3 +184,77 @@ alter table public.elma_mensagens add constraint elma_mensagens_chat_id_fkey
 alter table public.elma_chamados drop constraint if exists elma_chamados_status_check;
 alter table public.elma_chamados add constraint elma_chamados_status_check
   check (status in ('bot','waiting','human','human-me','human-other','closed'));
+
+-- 31/12/2026 (etapa 3): humano assume e responde pelo painel.
+-- ELMA: responde pelo número da ELMA assinado, ELMA pausada no chamado.
+-- RH: responde pelo número do RH. Envio com trava de teste: só números
+-- liberados em envio_teste_numeros até envio_painel_modo virar 'producao'.
+alter table public.elma_chamados add column if not exists assumido_por text;
+alter table public.elma_chamados add column if not exists assumido_email text;
+alter table public.elma_chamados add column if not exists assumido_em timestamptz;
+alter table public.elma_chamados add column if not exists ultima_atividade_humano timestamptz;
+
+create table if not exists public.elma_eventos (
+  id uuid primary key default gen_random_uuid(),
+  canal text not null check (canal in ('elma','rh')),
+  chat_id text not null,
+  tipo text not null check (tipo in ('assumiu','enviou','encerrou','devolveu','expirou','transferiu')),
+  ator_nome text not null default '',
+  ator_email text not null default '',
+  detalhe text not null default '',
+  created_at timestamptz not null default now()
+);
+create index if not exists elma_eventos_chat_idx on public.elma_eventos(canal, chat_id, created_at desc);
+alter table public.elma_eventos enable row level security;
+drop policy if exists elma_eventos_leitura on public.elma_eventos;
+create policy elma_eventos_leitura on public.elma_eventos
+  for select to authenticated using (true);
+
+-- Pausa da ELMA: quem assumiu pelo painel fica registrado por telefone;
+-- as RPCs da fila (elma_queue_claim/begin_send) consultam esta tabela e
+-- não processam/enviam enquanto a pausa estiver vigente.
+create table if not exists public.elma_painel_pausas (
+  telefone text primary key,
+  chat_id text not null default '',
+  assumido_por text not null default '',
+  assumido_email text not null default '',
+  assumido_em timestamptz not null default now(),
+  expira_em timestamptz not null
+);
+alter table public.elma_painel_pausas enable row level security;
+drop policy if exists elma_painel_pausas_leitura on public.elma_painel_pausas;
+create policy elma_painel_pausas_leitura on public.elma_painel_pausas
+  for select to authenticated using (true);
+
+insert into public.elma_config (chave, valor) values
+  ('envio_painel_modo', '"teste"'::jsonb),
+  ('envio_teste_numeros', '[]'::jsonb)
+on conflict (chave) do nothing;
+
+-- Pausa da ELMA na fila: helper + checagem em elma_queue_claim e
+-- elma_queue_begin_send (aplicado 31/12/2026, backup das definições
+-- originais fora do repo). Claim pausado retorna status 'blocked'
+-- (o fluxo para sem loop) e begin_send retorna allowed=false.
+create or replace function public.elma_painel_pausado(p_session text, p_chat_id text)
+returns boolean language sql stable security definer
+set search_path to 'public','elma_queue' as $$
+  select exists(
+    select 1 from public.elma_painel_pausas pz
+    where pz.expira_em > clock_timestamp()
+      and pz.telefone <> ''
+      and pz.telefone = (
+        select regexp_replace(coalesce(m.payload->>'phone_number',''),'\D','','g')
+        from elma_queue.messages m
+        where m.session=p_session and m.chat_id=p_chat_id
+          and coalesce(m.payload->>'phone_number','') <> ''
+        order by m.sequence desc limit 1)
+  );
+$$;
+-- Em elma_queue_claim, logo após localizar a conversa:
+--   if public.elma_painel_pausado(p_session,p_chat_id) then
+--     return jsonb_build_object('status','blocked','reason','painel_humano');
+--   end if;
+-- Em elma_queue_begin_send, no início:
+--   if public.elma_painel_pausado(p_session,p_chat_id) then
+--     return jsonb_build_object('allowed',false,'reason','painel_humano');
+--   end if;
