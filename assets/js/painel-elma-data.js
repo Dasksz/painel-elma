@@ -266,19 +266,29 @@
   function buscarMidia(canal, arquivo, tentativa) {
     return client.auth.getSession().then(function (r) {
       var sess = r.data.session;
+      var ctrl = ("AbortController" in window) ? new AbortController() : null;
+      var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 60000) : null;
       return fetch(SUPABASE_URL + "/functions/v1/elma-waha-sync", {
         method: "POST",
         headers: { "Content-Type": "application/json",
           "Authorization": "Bearer " + (sess ? sess.access_token : SUPABASE_KEY),
           "apikey": SUPABASE_KEY },
         body: JSON.stringify({ action: "media", canal: canal, arquivo: arquivo }),
+        signal: ctrl ? ctrl.signal : undefined,
+      }).then(function (resp) {
+        if (timer) clearTimeout(timer);
+        if (resp.status === 401 && tentativa < 3) {
+          /* Sessão vencida no app instalado: renova e tenta de novo. */
+          return client.auth.refreshSession().then(function () {
+            return buscarMidia(canal, arquivo, tentativa + 1);
+          });
+        }
+        if (!resp.ok) throw new Error("midia " + resp.status);
+        return resp.blob();
       });
-    }).then(function (resp) {
-      if (!resp.ok) throw new Error("midia " + resp.status);
-      return resp.blob();
     }).catch(function (e) {
-      if (tentativa < 2) {
-        return new Promise(function (res) { setTimeout(res, 800 * tentativa); })
+      if (tentativa < 3) {
+        return new Promise(function (res) { setTimeout(res, 1000 * tentativa); })
           .then(function () { return buscarMidia(canal, arquivo, tentativa + 1); });
       }
       throw e;
@@ -298,6 +308,18 @@
       var arquivo = el.getAttribute("data-media-arquivo");
       var tipo = (el.getAttribute("data-media-tipo") || "").split(";")[0];
       var chave = canal + "|" + arquivo;
+      if ((tipo.startsWith("video/") || (!tipo.startsWith("image/") && !tipo.startsWith("audio/"))) && !midiaCache[chave]) {
+        el.removeAttribute("data-media-ok");
+        el.innerHTML = '<button type="button" class="media-loading" style="background:none;border:0;color:inherit;font:inherit;cursor:pointer">' +
+          (tipo.startsWith("video/") ? "▶ Toque para carregar o vídeo" : "Toque para abrir o documento") + "</button>";
+        el.onclick = function () {
+          el.onclick = null;
+          el.innerHTML = '<span class="media-loading">Carregando mídia…</span>';
+          el.setAttribute("data-media-forcar", "1");
+          window.carregarMidiasPainel();
+        };
+        if (!el.getAttribute("data-media-forcar")) return;
+      }
       midiaFila.push(function () {
         var promessa = midiaCache[chave]
           ? Promise.resolve(midiaCache[chave])
