@@ -162,6 +162,22 @@ svg{flex:none}
   position:relative;align-items:start;
 }
 .conv:hover{background:var(--panel-2)}
+.conv{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-y}
+.conv.pressing{background:var(--green-soft)}
+.ctx-backdrop{position:fixed;inset:0;z-index:69;background:rgba(4,12,22,.28);display:none}
+.ctx-backdrop.open{display:block}
+.ctx-menu{position:fixed;z-index:70;width:min(280px,calc(100vw - 24px));background:var(--panel);color:var(--ink);
+  border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:6px;display:none}
+.ctx-menu.open{display:block;animation:ctxIn .14s ease-out}
+@keyframes ctxIn{from{opacity:0;transform:scale(.96) translateY(4px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.ctx-menu.open{animation:none}}
+.ctx-head{padding:9px 11px 7px;border-bottom:1px solid var(--line);margin-bottom:5px}
+.ctx-head b{font-family:Archivo,sans-serif;font-size:14.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ctx-head span{font-size:12px;color:var(--muted)}
+.ctx-item{width:100%;display:flex;align-items:center;gap:10px;text-align:left;background:none;border:0;
+  border-radius:11px;padding:11px;font-weight:650;color:var(--ink);font-size:14px;min-height:44px}
+.ctx-item:hover,.ctx-item:active{background:var(--panel-2)}
+.ctx-item svg{color:var(--muted)}
 .conv.selected{background:var(--green-soft)}
 .conv.unread{background:color-mix(in srgb,var(--green-soft) 45%,var(--panel))}
 .conv.unread::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--green)}
@@ -969,6 +985,8 @@ svg{flex:none}
     <div class="modal-actions"><button class="btn primary" id="adminClose" type="button">Fechar</button></div>
   </div>
 </div>
+<div class="ctx-backdrop" id="ctxBackdrop"></div>
+<div class="ctx-menu" id="ctxMenu" role="menu" aria-label="Ações da conversa"></div>
 <div class="toast" id="toast" role="status"></div>
 
 <script>
@@ -1028,7 +1046,8 @@ var FILTERS = [
   { key: "waiting", label: "Aguardando humano" },
   { key: "mine",    label: "Comigo" },
   { key: "bot",     label: "Com a ELMA" },
-  { key: "closed",  label: "Encerradas" }
+  { key: "closed",  label: "Encerradas" },
+  { key: "archived", label: "Arquivadas" }
 ];
 
 var state = { selectedId: "rh1", filter: "all", query: "", view: "elma", sector: "all" };
@@ -1078,6 +1097,9 @@ function icon(name, size) {
     send: '<path d="M21 3 10.5 13.5M21 3l-6.8 18-3.7-7.5L3 9.8 21 3z"/>',
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     check: '<path d="m4 12.5 5 5L20 6.5"/>',
+    archive: '<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/>',
+    copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+    openChat: '<path d="M21 11.5a8.5 8.5 0 0 1-12.4 7.5L3 21l2-5.6A8.5 8.5 0 1 1 21 11.5z"/>',
     phone: '<path d="M5 4h4l2 5-2.5 1.5a12 12 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A17 17 0 0 1 3 6a2 2 0 0 1 2-2z"/>'
   };
   return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (paths[name] || "") + "</svg>";
@@ -1087,7 +1109,13 @@ function ticks() {
 }
 
 /* ---------- Filtros / lista ---------- */
+var hiddenConvs = {};
+try { hiddenConvs = JSON.parse(localStorage.getItem("painel-elma-arquivadas") || "{}") || {}; } catch (e) { hiddenConvs = {}; }
+function isHidden(c){ return !!hiddenConvs[c.id]; }
+function saveHidden(){ try { localStorage.setItem("painel-elma-arquivadas", JSON.stringify(hiddenConvs)); } catch (e) {} }
 function matchesFilter(c, key) {
+  if (key === "archived") return isHidden(c);
+  if (isHidden(c)) return false;
   if (key === "unread") return c.unread > 0;
   if (key === "waiting") return c.status === "waiting";
   if (key === "mine") return c.status === "human-me";
@@ -1143,7 +1171,7 @@ function renderList() {
   var list = visibleConversations();
   if (!list.length) {
     $("convList").innerHTML = '<div class="empty-list"><b>Nenhuma conversa aqui</b>' +
-      (state.filter === "unread" ? "Tudo lido por aqui. Quando chegar mensagem nova, ela aparece nesta lista."
+      (state.filter === "archived" ? "Nenhuma conversa arquivada. Pressione e segure uma conversa para arquivar." : state.filter === "unread" ? "Tudo lido por aqui. Quando chegar mensagem nova, ela aparece nesta lista."
                                   : "Ajuste o filtro ou a busca para ver outras conversas.") + "</div>";
     return;
   }
@@ -1172,7 +1200,35 @@ function renderList() {
   }).join("");
 
   Array.prototype.forEach.call($("convList").querySelectorAll("[data-open]"), function (row) {
-    row.addEventListener("click", function () { openConversation(row.getAttribute("data-open")); });
+    var pressTimer = null, startX = 0, startY = 0, longPressed = false;
+    function cancelPress(){ if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; } row.classList.remove("pressing"); }
+    row.addEventListener("pointerdown", function (e) {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      if (e.target.closest && e.target.closest("[data-toggle-read]")) return;
+      startX = e.clientX; startY = e.clientY; longPressed = false;
+      cancelPress();
+      pressTimer = setTimeout(function () {
+        pressTimer = null; longPressed = true;
+        row.classList.add("pressing");
+        if (navigator.vibrate) navigator.vibrate(30);
+        openCtxMenu(conv(row.getAttribute("data-open")), startX, startY);
+        setTimeout(function(){ row.classList.remove("pressing"); }, 250);
+      }, 500);
+    });
+    row.addEventListener("pointermove", function (e) {
+      if (pressTimer && (Math.abs(e.clientX - startX) > 10 || Math.abs(e.clientY - startY) > 10)) cancelPress();
+    });
+    row.addEventListener("pointerup", cancelPress);
+    row.addEventListener("pointercancel", cancelPress);
+    row.addEventListener("pointerleave", cancelPress);
+    row.addEventListener("contextmenu", function (e) {
+      e.preventDefault(); cancelPress(); longPressed = true;
+      openCtxMenu(conv(row.getAttribute("data-open")), e.clientX, e.clientY);
+    });
+    row.addEventListener("click", function (e) {
+      if (longPressed) { longPressed = false; e.preventDefault(); e.stopPropagation(); return; }
+      openConversation(row.getAttribute("data-open"));
+    });
     row.addEventListener("keydown", function (e) {
       if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openConversation(row.getAttribute("data-open")); }
     });
@@ -1210,11 +1266,11 @@ function renderChatHead() {
       '<button type="button" class="icon-btn" id="detailsBtn" aria-label="Detalhes do chamado">' + icon("info", 20) + "</button>" +
     "</div>";
 
-  $("backBtn").addEventListener("click", function () { app.classList.remove("chat-open"); });
+  $("backBtn").addEventListener("click", function () { navClose("chat"); });
   $("toggleReadBtn").addEventListener("click", function () { toggleRead(c, true); });
-  $("detailsBtn").addEventListener("click", function () { $("details").classList.toggle("open"); });
+  $("detailsBtn").addEventListener("click", function () { if ($("details").classList.contains("open")) navClose("details"); else { $("details").classList.add("open"); navPush("details"); } });
   var take = $("takeBtn"); if (take) take.addEventListener("click", takeOver);
-  var rel = $("releaseBtn"); if (rel) rel.addEventListener("click", function () { $("overlay").classList.add("open"); });
+  var rel = $("releaseBtn"); if (rel) rel.addEventListener("click", function () { $("overlay").classList.add("open"); navPush("overlay"); });
 }
 
 function renderStrip() {
@@ -1426,7 +1482,7 @@ function renderDetails() {
     renderAll(true);
   });
   var dt = $("detailTake"); if (dt) dt.addEventListener("click", takeOver);
-  var dr = $("detailRelease"); if (dr) dr.addEventListener("click", function () { $("overlay").classList.add("open"); });
+  var dr = $("detailRelease"); if (dr) dr.addEventListener("click", function () { $("overlay").classList.add("open"); navPush("overlay"); });
 }
 
 
@@ -1768,11 +1824,117 @@ function renderAll(keepChat) {
   renderDetails();
 }
 
+/* ---------- Histórico (botão voltar do celular) ---------- */
+var navStack = [], navSuppressPop = false;
+try { history.replaceState({ painel: "home" }, ""); } catch (e) {}
+function navPush(layer) {
+  if (navStack[navStack.length - 1] === layer) return;
+  navStack.push(layer);
+  try { history.pushState({ painel: layer }, ""); } catch (e) {}
+}
+function closeLayer(layer) {
+  if (layer === "chat") app.classList.remove("chat-open");
+  else if (layer === "ctx") hideCtxMenu();
+  else if (layer === "settings") closeSettingsMenu();
+  else if (layer === "admin") $("adminOverlay").classList.remove("open");
+  else if (layer === "overlay") $("overlay").classList.remove("open");
+  else if (layer === "details") $("details").classList.remove("open");
+}
+function navClose(layer) {
+  /* fecha a camada; a entrada no histórico vira obsoleta e o popstate pula ela */
+  closeLayer(layer);
+  var i = navStack.lastIndexOf(layer);
+  if (i >= 0) navStack.splice(i, 1);
+}
+function layerOpen(layer) {
+  if (layer === "chat") return app.classList.contains("chat-open");
+  if (layer === "ctx") return $("ctxMenu").classList.contains("open");
+  if (layer === "settings") return $("settingsMenu").classList.contains("open");
+  if (layer === "admin") return $("adminOverlay").classList.contains("open");
+  if (layer === "overlay") return $("overlay").classList.contains("open");
+  if (layer === "details") return $("details").classList.contains("open");
+  return false;
+}
+window.addEventListener("popstate", function () {
+  var layer = navStack.pop();
+  if (!layer) return; /* tela inicial: o próximo voltar sai do app normalmente */
+  if (layerOpen(layer)) { closeLayer(layer); return; }
+  /* entrada obsoleta (camada já fechada na tela): pula para a anterior */
+  if (navStack.length) { try { history.back(); } catch (e) {} }
+});
+
+/* ---------- Menu da conversa (pressionar e segurar / botão direito) ---------- */
+var ctxConv = null;
+function hideCtxMenu() {
+  $("ctxMenu").classList.remove("open");
+  $("ctxBackdrop").classList.remove("open");
+  ctxConv = null;
+}
+function openCtxMenu(c, x, y) {
+  if (!c) return;
+  ctxConv = c;
+  var unread = c.unread > 0, hidden = isHidden(c);
+  $("ctxMenu").innerHTML =
+    '<div class="ctx-head"><b>' + esc(c.name) + '</b><span>' + esc(c.phone || c.business || "") +
+      (c.canal === "rh" ? " · número do RH" : " · número da ELMA") + "</span></div>" +
+    '<button type="button" class="ctx-item" data-ctx="open" role="menuitem">' + icon("openChat") + "Abrir conversa</button>" +
+    '<button type="button" class="ctx-item" data-ctx="read" role="menuitem">' + icon(unread ? "mailOpen" : "mail") +
+      (unread ? "Marcar como lida" : "Marcar como não lida") + "</button>" +
+    '<button type="button" class="ctx-item" data-ctx="copy" role="menuitem">' + icon("copy") + "Copiar número</button>" +
+    '<button type="button" class="ctx-item" data-ctx="archive" role="menuitem">' + icon("archive") +
+      (hidden ? "Desarquivar conversa" : "Arquivar conversa") + "</button>";
+  var menu = $("ctxMenu"), backdrop = $("ctxBackdrop");
+  backdrop.classList.add("open");
+  menu.classList.add("open");
+  var w = menu.offsetWidth, h = menu.offsetHeight;
+  menu.style.left = Math.max(12, Math.min(x, window.innerWidth - w - 12)) + "px";
+  menu.style.top = Math.max(12, Math.min(y, window.innerHeight - h - 12)) + "px";
+  navPush("ctx");
+  Array.prototype.forEach.call(menu.querySelectorAll("[data-ctx]"), function (btn) {
+    btn.addEventListener("click", function () {
+      var action = btn.getAttribute("data-ctx"), convRef = ctxConv;
+      navClose("ctx");
+      if (!convRef) return;
+      if (action === "open") openConversation(convRef.id);
+      else if (action === "read") toggleRead(convRef, false);
+      else if (action === "copy") copyNumber(convRef);
+      else if (action === "archive") toggleArchive(convRef);
+    });
+  });
+}
+function copyNumber(c) {
+  var num = String(c.phone || c.business || "").trim();
+  function done(){ toast("Número copiado: " + num); }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(num).then(done, function(){ fallbackCopy(num); done(); });
+  } else { fallbackCopy(num); done(); }
+}
+function fallbackCopy(text) {
+  var ta = document.createElement("textarea");
+  ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+  document.body.appendChild(ta); ta.select();
+  try { document.execCommand("copy"); } catch (e) {}
+  document.body.removeChild(ta);
+}
+function toggleArchive(c) {
+  if (isHidden(c)) {
+    delete hiddenConvs[c.id]; saveHidden();
+    toast("Conversa de " + c.name + " desarquivada.");
+  } else {
+    hiddenConvs[c.id] = 1; saveHidden();
+    toast("Conversa de " + c.name + " arquivada. Veja no filtro Arquivadas.");
+  }
+  renderAll(false);
+}
+$("ctxBackdrop").addEventListener("click", function(){ navClose("ctx"); });
+window.addEventListener("resize", function(){ if (ctxConv) navClose("ctx"); });
+
 /* ---------- Ações ---------- */
 function openConversation(id) {
   state.selectedId = id;
   var c = conv(id);
   if (c.unread > 0) c.unread = 0; /* abrir marca como lida */
+  if (!app.classList.contains("chat-open")) navPush("chat");
   app.classList.add("chat-open");
   $("details").classList.remove("open");
   renderAll(true);
@@ -1785,7 +1947,7 @@ function toggleRead(c, fromChat) {
   } else {
     c.unread = Math.max(1, c.unread);
     toast("Conversa de " + c.name + " marcada como não lida.");
-    if (fromChat && window.innerWidth <= 760) app.classList.remove("chat-open");
+    if (fromChat && window.innerWidth <= 760) navClose("chat");
   }
   renderAll(true);
 }
@@ -1819,7 +1981,7 @@ function releaseToBot() {
   c.events.unshift({ text: "Atendimento humano encerrado · ELMA retomou", time: nowTime(), kind: "ok" });
   c.preview = "ELMA: Atendimento humano encerrado. Se precisar…";
   c.time = nowTime();
-  $("overlay").classList.remove("open");
+  navClose("overlay");
   renderAll(true);
   toast("Conversa devolvida à ELMA, com o aviso enviado ao cliente.");
 }
@@ -1875,17 +2037,14 @@ $("search").addEventListener("input", function (e) {
   state.query = e.target.value;
   renderList();
 });
-$("modalCancel").addEventListener("click", function () { $("overlay").classList.remove("open"); });
+$("modalCancel").addEventListener("click", function () { navClose("overlay"); });
 $("modalConfirm").addEventListener("click", releaseToBot);
 $("overlay").addEventListener("click", function (e) {
-  if (e.target === $("overlay")) $("overlay").classList.remove("open");
+  if (e.target === $("overlay")) navClose("overlay");
 });
 document.addEventListener("keydown", function (e) {
-  if (e.key === "Escape") {
-    $("overlay").classList.remove("open");
-    $("adminOverlay").classList.remove("open");
-    closeSettingsMenu();
-    $("details").classList.remove("open");
+  if (e.key === "Escape" && navStack.length) {
+    navClose(navStack[navStack.length - 1]);
   }
 });
 setInterval(function () {
@@ -1918,6 +2077,8 @@ $("settingsBtn").addEventListener("click", function(e){
   e.stopPropagation();
   var open = $("settingsMenu").classList.toggle("open");
   $("settingsBtn").setAttribute("aria-expanded", String(open));
+  if (open) navPush("settings");
+  else { var i = navStack.lastIndexOf("settings"); if (i >= 0) navStack.splice(i, 1); }
 });
 $("settingsMenu").addEventListener("click", function(e){ e.stopPropagation(); });
 document.addEventListener("click", closeSettingsMenu);
@@ -1926,11 +2087,11 @@ Array.prototype.forEach.call(document.querySelectorAll("[data-settings-tab]"), f
     adminTab = btn.getAttribute("data-settings-tab");
     closeSettingsMenu();
     renderAdmin();
-    $("adminOverlay").classList.add("open");
+    $("adminOverlay").classList.add("open"); navPush("admin");
   });
 });
-$("adminClose").addEventListener("click", function(){ $("adminOverlay").classList.remove("open"); });
-$("adminOverlay").addEventListener("click", function(e){ if (e.target === $("adminOverlay")) $("adminOverlay").classList.remove("open"); });
+$("adminClose").addEventListener("click", function(){ navClose("admin"); });
+$("adminOverlay").addEventListener("click", function(e){ if (e.target === $("adminOverlay")) navClose("admin"); });
 
 
 /* ---------- Login / criar conta / aprovação ---------- */
