@@ -725,7 +725,7 @@ svg{flex:none}
 .loading-card img{width:128px;height:128px;border-radius:34px;animation:elmaBounce 1.2s ease-in-out infinite}
 .loading-card p{margin:12px 0 4px;font-weight:700;font-size:16px}
 .loading-card small{color:#bcd0e6}
-.progress{height:5px;border-radius:99px;background:rgba(255,255,255,.22);overflow:hidden;margin:22px auto 0;width:240px;max-width:80vw}.progress i{display:block;height:100%;width:40%;border-radius:99px;background:#25d366;animation:elmaBar 1.3s ease-in-out infinite}@keyframes elmaBar{0%{transform:translateX(-110%)}100%{transform:translateX(280%)}}
+.progress{height:5px;border-radius:99px;background:rgba(255,255,255,.22);overflow:hidden;margin:22px auto 0;width:240px;max-width:80vw}.progress i{display:block;height:100%;width:0;border-radius:99px;background:#25d366;transition:width .45s ease}.loading-pct{margin-top:10px;font-size:22px;font-weight:800;color:#25d366;font-variant-numeric:tabular-nums}
 @keyframes elmaSpin{to{transform:rotate(360deg)}}
 @keyframes elmaBounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
 </style>
@@ -735,8 +735,9 @@ svg{flex:none}
   <div class="loading-card">
     <img src="assets/icons/icon.svg" alt="">
     <p>ELMA · Atendimento</p>
-    <small>Carregando suas conversas…</small>
-    <div class="progress" aria-hidden="true"><i></i></div>
+    <small id="loadingLabel">Carregando suas conversas…</small>
+    <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="loadingBarWrap"><i id="loadingBar"></i></div>
+    <div class="loading-pct" id="loadingPct">0%</div>
   </div>
 </div>
 

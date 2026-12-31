@@ -7,7 +7,31 @@
   var SUPABASE_URL = "https://vawrdqreibhlfsfvxbpv.supabase.co";
   var SUPABASE_KEY = "sb_publishable_FS_qFjQHNy87SXjpyZZy2g_ICWQiVes";
   var client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-  var carregado = false, salvando = null;
+  var carregado = false, salvando = null, progressoAtual = 0, progressoTimer = null;
+  /* Porcentagem por etapas reais: sessão → fila salva → sincronização WAHA → conversas. */
+  function setProgresso(alvo, rotulo) {
+    var bar = document.getElementById("loadingBar"), pct = document.getElementById("loadingPct"),
+        lab = document.getElementById("loadingLabel"), wrap = document.getElementById("loadingBarWrap"),
+        ov = document.getElementById("loadingOverlay");
+    if (ov) ov.hidden = false;
+    if (lab && rotulo) lab.textContent = rotulo;
+    clearInterval(progressoTimer);
+    progressoTimer = setInterval(function () {
+      if (progressoAtual < alvo) progressoAtual = Math.min(alvo, progressoAtual + 1);
+      else if (progressoAtual > alvo) progressoAtual = alvo;
+      if (bar) bar.style.width = progressoAtual + "%";
+      if (pct) pct.textContent = progressoAtual + "%";
+      if (wrap) wrap.setAttribute("aria-valuenow", progressoAtual);
+      if (progressoAtual >= alvo) clearInterval(progressoTimer);
+    }, 18);
+  }
+  function concluirProgresso() {
+    setProgresso(100, "Conversas carregadas");
+    setTimeout(function () {
+      var ov = document.getElementById("loadingOverlay"); if (ov) ov.hidden = true;
+      progressoAtual = 0;
+    }, 450);
+  }
 
   function hora(iso) {
     if (!iso) return "";
@@ -75,7 +99,6 @@
     });
     if (conversations.length) state.selectedId = conversations[0].id;
     carregado = true;
-    var ov = document.getElementById("loadingOverlay"); if (ov) ov.hidden = true;
     renderAll(true); fillSignupSectors();
   }
 
@@ -122,10 +145,18 @@
   };
 
   async function sincronizar() {
+    setProgresso(35, "Carregando suas conversas…");
     await carregar(); /* mostra já a última fila salva; sincroniza em seguida */
+    setProgresso(60, "Sincronizando com o WhatsApp…");
     var { data, error } = await client.functions.invoke("elma-waha-sync");
-    if (error) { await carregar(); toast("Não consegui atualizar do WAHA agora; mostrando a última fila sincronizada."); return; }
+    if (error) {
+      setProgresso(90, "Carregando suas conversas…");
+      await carregar(); concluirProgresso();
+      toast("Não consegui atualizar do WAHA agora; mostrando a última fila sincronizada."); return;
+    }
+    setProgresso(90, "Carregando suas conversas…");
     await carregar();
+    concluirProgresso();
     toast("Fila atualizada do WhatsApp da ELMA (" + (data.sincronizados || 0) + " conversas, só leitura).");
   }
 
@@ -134,6 +165,7 @@
     e.preventDefault(); e.stopImmediatePropagation();
     var email = document.getElementById("loginEmail").value.trim().toLowerCase();
     var senha = document.getElementById("loginPassword").value;
+    setProgresso(15, "Verificando sua sessão…");
     var { error } = await client.auth.signInWithPassword({ email: email, password: senha });
     if (error) { toast("Login não aceito: confira e-mail e senha."); return; }
     document.getElementById("loginScreen").classList.remove("open");
@@ -167,6 +199,7 @@
   }, true);
 
   /* Sessão já aberta entra direto e atualiza a fila. */
+  setProgresso(15, "Verificando sua sessão…");
   client.auth.getSession().then(async function (r) {
     if (!r.data.session) { var ov2 = document.getElementById("loadingOverlay"); if (ov2) ov2.hidden = true; }
     if (r.data.session) {
