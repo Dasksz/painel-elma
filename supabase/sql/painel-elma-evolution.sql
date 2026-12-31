@@ -162,3 +162,22 @@ select v.texto, v.ordem from (values
   ('Obrigado pela paciência! Mais alguma coisa?',4)
 ) as v(texto,ordem)
 where not exists (select 1 from public.elma_respostas_rapidas);
+
+-- 31/12/2026 (tarde): número do RH no painel (somente leitura).
+-- Aba RH = conversas do WAHA do RH (waha_2); aba ELMA = número da ELMA.
+-- O mesmo chat_id/mensagem pode existir nos dois canais (histórico
+-- espelhado), por isso a chave passa a ser (canal, chat_id)/(canal, id).
+alter table public.elma_chamados add column if not exists canal text not null default 'elma' check (canal in ('elma','rh'));
+alter table public.elma_mensagens add column if not exists canal text not null default 'elma' check (canal in ('elma','rh'));
+alter table public.elma_mensagens add column if not exists midia_tipo text not null default '';
+alter table public.elma_mensagens add column if not exists midia_arquivo text not null default '';
+
+alter table public.elma_mensagens drop constraint if exists elma_mensagens_chat_id_fkey;
+alter table public.elma_mensagens drop constraint if exists elma_mensagens_de_check;
+alter table public.elma_mensagens add constraint elma_mensagens_de_check check (de in ('client','elma','human','rh','system'));
+alter table public.elma_chamados drop constraint if exists elma_chamados_pkey;
+alter table public.elma_chamados add constraint elma_chamados_pkey primary key (canal, chat_id);
+alter table public.elma_mensagens drop constraint if exists elma_mensagens_pkey;
+alter table public.elma_mensagens add constraint elma_mensagens_pkey primary key (canal, id);
+alter table public.elma_mensagens add constraint elma_mensagens_chat_id_fkey
+  foreign key (canal, chat_id) references public.elma_chamados(canal, chat_id) on delete cascade;

@@ -70,8 +70,8 @@
         client.from("elma_respostas_rapidas").select("*").order("ordem"),
         client.from("elma_config").select("*"),
         client.from("elma_direcionamento").select("*").order("ordem"),
-        client.from("elma_chamados").select("*").order("ultima_em", { ascending: false }).limit(50),
-        client.from("elma_mensagens").select("*").order("enviada_em", { ascending: true }).limit(1000),
+        client.from("elma_chamados").select("*").order("ultima_em", { ascending: false }).limit(120),
+        client.from("elma_mensagens").select("*").order("enviada_em", { ascending: false }).limit(2000),
       ]), 12000, "fila");
     if (setores.data && setores.data.length) {
       SECTORS = setores.data.map(function (s) { return s.nome; });
@@ -98,18 +98,21 @@
       return { keyword: r.palavras, sector: r.setor };
     });
     var porChat = {};
-    (mensagens.data || []).forEach(function (m) {
-      (porChat[m.chat_id] = porChat[m.chat_id] || []).push({
-        from: m.de, author: m.autor, text: m.texto, time: hora(m.enviada_em) });
+    (mensagens.data || []).slice().reverse().forEach(function (m) {
+      var chave = (m.canal || "elma") + "|" + m.chat_id;
+      (porChat[chave] = porChat[chave] || []).push({
+        from: m.de, author: m.autor, text: m.texto, time: hora(m.enviada_em),
+        sentAt: m.enviada_em, canal: m.canal || "elma",
+        mediaTipo: m.midia_tipo || "", mediaArquivo: m.midia_arquivo || "" });
     });
     conversations = (chamados.data || []).map(function (c, i) {
-      return { id: c.chat_id, name: (c.nome && !/^[+\d\s()-]+$/.test(c.nome)) ? c.nome : formatarTelefone(c.telefone), business: c.telefone,
+      return { id: (c.canal || "elma") + "|" + c.chat_id, canal: c.canal || "elma", name: (c.nome && !/^[+\d\s()-]+$/.test(c.nome)) ? c.nome : formatarTelefone(c.telefone), business: c.telefone,
         phone: c.telefone, color: CORES[i % CORES.length], ticket: "",
         sector: c.setor || "Triagem", subject: c.assunto || "",
         priority: "Normal", status: c.status, owner: c.responsavel,
         unread: c.nao_lidas || 0, time: hora(c.ultima_em),
-        preview: c.ultima_mensagem, messages: porChat[c.chat_id] || [],
-        events: [{ text: c.status === "waiting" ? "Aguardando humano" : "Com a ELMA",
+        preview: c.ultima_mensagem, messages: porChat[(c.canal || "elma") + "|" + c.chat_id] || [],
+        events: [{ text: c.canal === "rh" ? "Conversa do número do RH" : (c.status === "waiting" ? "Aguardando humano" : "Com a ELMA"),
                    time: hora(c.ultima_em), kind: c.status === "waiting" ? "hot" : "" }] };
     });
     if (conversations.length) state.selectedId = conversations[0].id;
@@ -173,7 +176,7 @@
       var r = await comTimeout(client.functions.invoke("elma-waha-sync"), 30000, "waha");
       if (r.error) throw r.error;
       await carregar();
-      toast("Fila atualizada do WhatsApp da ELMA (" + ((r.data && r.data.sincronizados) || 0) + " conversas, só leitura).");
+      toast("Filas atualizadas: ELMA " + ((r.data && r.data.canais && r.data.canais.elma) || 0) + " · RH " + ((r.data && r.data.canais && r.data.canais.rh) || 0) + " conversas, só leitura.");
     } catch (e) {
       toast("Não consegui atualizar do WAHA agora; mostrando a última fila sincronizada.");
     }
@@ -226,6 +229,40 @@
       toast("Etapa 2 é só leitura: responder pelo painel entra na etapa 3.");
     }
   }, true);
+
+  /* Mídia sob demanda: busca os bytes na Edge Function (autenticado)
+     e mostra imagem/áudio/vídeo/documento no balão. */
+  var midiaCache = {};
+  window.carregarMidiasPainel = function () {
+    document.querySelectorAll("[data-media-arquivo]:not([data-media-ok])").forEach(async function (el) {
+      el.setAttribute("data-media-ok", "1");
+      var canal = el.getAttribute("data-media-canal");
+      var arquivo = el.getAttribute("data-media-arquivo");
+      var tipo = (el.getAttribute("data-media-tipo") || "").split(";")[0];
+      var chave = canal + "|" + arquivo;
+      try {
+        if (!midiaCache[chave]) {
+          var sess = (await client.auth.getSession()).data.session;
+          var resp = await fetch(SUPABASE_URL + "/functions/v1/elma-waha-sync", {
+            method: "POST",
+            headers: { "Content-Type": "application/json",
+              "Authorization": "Bearer " + (sess ? sess.access_token : SUPABASE_KEY),
+              "apikey": SUPABASE_KEY },
+            body: JSON.stringify({ action: "media", canal: canal, arquivo: arquivo }),
+          });
+          if (!resp.ok) throw new Error("midia " + resp.status);
+          midiaCache[chave] = URL.createObjectURL(await resp.blob());
+        }
+        var url = midiaCache[chave];
+        if (tipo.startsWith("image/")) el.innerHTML = '<a href="' + url + '" target="_blank" rel="noopener"><img src="' + url + '" alt="Imagem da conversa"></a>';
+        else if (tipo.startsWith("audio/")) el.innerHTML = '<audio controls src="' + url + '"></audio>';
+        else if (tipo.startsWith("video/")) el.innerHTML = '<video controls src="' + url + '"></video>';
+        else el.innerHTML = '<a href="' + url + '" target="_blank" rel="noopener">Abrir documento</a>';
+      } catch (e) {
+        el.innerHTML = '<span class="media-loading">[mídia não carregou]</span>';
+      }
+    });
+  };
 
   /* Sessão já aberta entra direto e atualiza a fila. */
   setProgresso(15, "Verificando sua sessão…");

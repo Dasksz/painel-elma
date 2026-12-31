@@ -1,6 +1,7 @@
-// Painel ELMA — etapa 2: sincroniza chamados do WAHA (SOMENTE LEITURA).
-// Nenhuma mensagem é enviada por aqui. A chave do WAHA fica nos secrets
-// da função (WAHA_API_KEY / WAHA_BASE_URL), nunca no cliente.
+// Painel ELMA — sincroniza chamados dos dois WAHA (SOMENTE LEITURA).
+// Canal "elma": número da ELMA (waha_1). Canal "rh": número do RH
+// (waha_2, colaboradores). Nenhuma mensagem é enviada por aqui.
+// Chaves ficam nos secrets da função, nunca no cliente.
 // Deploy: projeto EVOLUÇÃO ANUAL (vawrdqreibhlfsfvxbpv), não o RH PRIME.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
@@ -9,13 +10,23 @@ const cors = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
+type Canal = { nome: "elma" | "rh"; base: string; key: string; rotulo: string };
+
+function canais(): Canal[] {
+  const lista: Canal[] = [];
+  const elmaBase = (Deno.env.get("WAHA_BASE_URL") ?? "").replace(/\/$/, "");
+  if (elmaBase) lista.push({ nome: "elma", base: elmaBase, key: Deno.env.get("WAHA_API_KEY") ?? "", rotulo: "ELMA" });
+  const rhBase = (Deno.env.get("WAHA_RH_BASE_URL") ?? "").replace(/\/$/, "");
+  if (rhBase) lista.push({ nome: "rh", base: rhBase, key: Deno.env.get("WAHA_RH_API_KEY") ?? "", rotulo: "RH" });
+  return lista;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   const supabase = createClient(
     Deno.env.get("SUPABASE_URL")!,
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
   );
-  // Só usuário autenticado do painel pode disparar a sincronização.
   const auth = req.headers.get("Authorization") ?? "";
   const { data: userData, error: userErr } = await supabase.auth.getUser(
     auth.replace("Bearer ", ""),
@@ -26,41 +37,32 @@ Deno.serve(async (req) => {
     });
   }
 
-  const base = (Deno.env.get("WAHA_BASE_URL") ?? "").replace(/\/$/, "");
-  const key = Deno.env.get("WAHA_API_KEY") ?? "";
-  const headers = { "X-Api-Key": key };
-  const res = await fetch(`${base}/api/default/chats/overview?limit=50`, { headers });
-  if (!res.ok) {
-    return new Response(JSON.stringify({ error: `WAHA ${res.status}` }), {
-      status: 502, headers: { ...cors, "Content-Type": "application/json" },
+  const body = await req.json().catch(() => ({}));
+
+  // Mídia sob demanda: busca o arquivo no WAHA do canal e devolve os bytes.
+  // Só leitura, só usuário autenticado, caminho validado.
+  if (body?.action === "media") {
+    const canal = canais().find((c) => c.nome === body.canal);
+    const arquivo = String(body.arquivo ?? "");
+    if (!canal || !/^\/api\/files\/default\/[\w.-]+$/.test(arquivo)) {
+      return new Response(JSON.stringify({ error: "mídia inválida" }), {
+        status: 400, headers: { ...cors, "Content-Type": "application/json" },
+      });
+    }
+    const r = await fetch(`${canal.base}${arquivo}`, { headers: { "X-Api-Key": canal.key } });
+    if (!r.ok || !r.body) {
+      return new Response(JSON.stringify({ error: `WAHA ${r.status}` }), {
+        status: 502, headers: { ...cors, "Content-Type": "application/json" },
+      });
+    }
+    return new Response(r.body, {
+      headers: {
+        ...cors,
+        "Content-Type": r.headers.get("Content-Type") ?? "application/octet-stream",
+        "Cache-Control": "private, max-age=3600",
+      },
     });
   }
-  const chats = await res.json();
-
-  // Nome só quando há certeza: contato salvo na agenda (name).
-  // Pushname NÃO é usado (decisão do Daniel, 31/12) — sem nome confirmado,
-  // o painel mostra o número. Pedir o nome na abertura é fluxo da ELMA
-  // (etapa 4, aprovação separada).
-  const nomes = new Map<string, string>();
-  try {
-    const cres = await fetch(`${base}/api/contacts/all?session=default&limit=1000`, { headers });
-    if (cres.ok) {
-      for (const c of await cres.json()) {
-        const nome = (c.name || "").trim();
-        if (!nome || /^[+\d\s()-]+$/.test(nome)) continue;
-        if (c.id) nomes.set(String(c.id), nome);
-        const numero = String(c.id ?? "").split("@")[0];
-        if (numero) nomes.set(numero, nome);
-      }
-    }
-  } catch { /* segue sem nomes da agenda */ }
-  const nomeDe = (...candidatos: unknown[]) => {
-    for (const c of candidatos) {
-      const v = String(c ?? "").trim();
-      if (v && !/^[+\d\s()-]+$/.test(v)) return v;
-    }
-    return "";
-  };
 
   const { data: regras } = await supabase
     .from("elma_direcionamento").select("palavras,setor").order("ordem");
@@ -74,6 +76,48 @@ Deno.serve(async (req) => {
     return null;
   };
 
+  const resultado: Record<string, number | string> = {};
+  for (const canal of canais()) {
+    try {
+      resultado[canal.nome] = await sincronizarCanal(supabase, canal, setorDe);
+    } catch (e) {
+      resultado[canal.nome] = `erro: ${e instanceof Error ? e.message : e}`;
+    }
+  }
+  const sincronizados = Object.values(resultado)
+    .reduce((s, v) => s + (typeof v === "number" ? v : 0), 0);
+  return new Response(JSON.stringify({ ok: true, sincronizados, canais: resultado }), {
+    headers: { ...cors, "Content-Type": "application/json" },
+  });
+});
+
+async function sincronizarCanal(
+  supabase: ReturnType<typeof createClient>,
+  canal: Canal,
+  setorDe: (texto: string) => string | null,
+): Promise<number> {
+  const headers = { "X-Api-Key": canal.key };
+  const res = await fetch(`${canal.base}/api/default/chats/overview?limit=50`, { headers });
+  if (!res.ok) throw new Error(`WAHA ${res.status}`);
+  const chats = await res.json();
+
+  // Nome só quando há certeza: contato salvo na agenda (name).
+  // Pushname NÃO é usado (decisão do Daniel, 31/12).
+  const nomes = new Map<string, string>();
+  try {
+    const cres = await fetch(`${canal.base}/api/contacts/all?session=default&limit=1000`, { headers });
+    if (cres.ok) {
+      for (const c of await cres.json()) {
+        const nome = (c.name || "").trim();
+        if (!nome || /^[+\d\s()-]+$/.test(nome)) continue;
+        if (c.id) nomes.set(String(c.id), nome);
+        const numero = String(c.id ?? "").split("@")[0];
+        if (numero) nomes.set(numero, nome);
+      }
+    }
+  } catch { /* segue sem nomes da agenda */ }
+  const nomeDe = (chatId: string) => nomes.get(chatId) || nomes.get(chatId.split("@")[0]) || "";
+
   let sincronizados = 0;
   for (const chat of chats) {
     const chatId: string = chat.id;
@@ -81,37 +125,46 @@ Deno.serve(async (req) => {
     const last = chat.lastMessage ?? {};
     const aguardando = last.fromMe === false;
     const { error } = await supabase.from("elma_chamados").upsert({
+      canal: canal.nome,
       chat_id: chatId,
-      nome: nomeDe(nomes.get(chatId), nomes.get(chatId.split("@")[0])),
+      nome: nomeDe(chatId),
       telefone: chatId.split("@")[0],
-      setor: setorDe(last.body ?? ""),
-      status: aguardando ? "waiting" : "bot",
-      responsavel: aguardando ? "—" : "ELMA",
-      ultima_mensagem: (last.fromMe ? "ELMA: " : "") + (last.body ?? ""),
+      setor: canal.nome === "rh" ? "RH" : setorDe(last.body ?? ""),
+      status: aguardando ? "waiting" : (canal.nome === "rh" ? "human-other" : "bot"),
+      responsavel: aguardando ? "—" : canal.rotulo,
+      ultima_mensagem: (last.fromMe ? `${canal.rotulo}: ` : "") +
+        (last.body ?? (last.hasMedia ? "[mídia]" : "")),
       ultima_em: last.timestamp ? new Date(last.timestamp * 1000).toISOString() : null,
       sincronizado_em: new Date().toISOString(),
-    }, { onConflict: "chat_id" });
+    }, { onConflict: "canal,chat_id" });
     if (error) continue;
     sincronizados++;
 
     const mres = await fetch(
-      `${base}/api/default/chats/${encodeURIComponent(chatId)}/messages?limit=20&downloadMedia=false`,
+      `${canal.base}/api/default/chats/${encodeURIComponent(chatId)}/messages?limit=20&downloadMedia=true`,
       { headers },
     );
     if (!mres.ok) continue;
     const msgs = await mres.json();
-    const rows = (Array.isArray(msgs) ? msgs : []).map((m: any) => ({
-      id: String(m.id),
-      chat_id: chatId,
-      de: m.fromMe ? "elma" : "client",
-      autor: m.fromMe ? "ELMA" : "",
-      texto: m.body ?? (m.hasMedia ? "[mídia]" : ""),
-      enviada_em: m.timestamp ? new Date(m.timestamp * 1000).toISOString() : null,
-    }));
-    if (rows.length) await supabase.from("elma_mensagens").upsert(rows, { onConflict: "id" });
+    const rows = (Array.isArray(msgs) ? msgs : []).map((m: any) => {
+      let arquivo = "";
+      if (m.hasMedia && m.media?.url) {
+        try { arquivo = new URL(m.media.url).pathname; } catch { arquivo = ""; }
+        if (!/^\/api\/files\/default\/[\w.-]+$/.test(arquivo)) arquivo = "";
+      }
+      return {
+        canal: canal.nome,
+        id: String(m.id),
+        chat_id: chatId,
+        de: m.fromMe ? canal.nome : "client",
+        autor: m.fromMe ? canal.rotulo : "",
+        texto: m.body ?? "",
+        midia_tipo: m.hasMedia ? (m.media?.mimetype ?? "") : "",
+        midia_arquivo: arquivo,
+        enviada_em: m.timestamp ? new Date(m.timestamp * 1000).toISOString() : null,
+      };
+    });
+    if (rows.length) await supabase.from("elma_mensagens").upsert(rows, { onConflict: "canal,id" });
   }
-
-  return new Response(JSON.stringify({ ok: true, sincronizados }), {
-    headers: { ...cors, "Content-Type": "application/json" },
-  });
-});
+  return sincronizados;
+}

@@ -259,6 +259,12 @@ svg{flex:none}
 .msg.elma .author{color:var(--blue)}
 .msg.human{align-self:flex-end;background:var(--bubble-me);border-top-right-radius:4px}
 .msg.human .author{color:var(--green)}
+.msg.rh{align-self:flex-end;background:var(--bubble-me);border-top-right-radius:4px}
+.msg.rh .author{color:var(--green)}
+.msg .media img,.msg .media video{max-width:min(320px,100%);border-radius:10px;display:block}
+.msg .media audio{max-width:min(300px,100%)}
+.msg .media a{color:inherit;font-weight:700}
+.msg .media-loading{font-size:12.5px;opacity:.75}
 .msg.system{align-self:center;background:color-mix(in srgb,var(--panel) 88%,transparent);
   color:var(--muted);font-size:12.5px;font-weight:600;text-align:center;border-radius:999px;
   padding:6px 14px;max-width:92%;box-shadow:none;border:1px solid var(--line)}
@@ -575,7 +581,7 @@ svg{flex:none}
   .messages{padding:14px 12px 10px;gap:7px}
   .msg{max-width:84%;font-size:14.5px;padding:8px 11px 6px;border-radius:12px}
   .msg.client{border-top-left-radius:3px}
-  .msg.elma,.msg.human{border-top-right-radius:3px}
+  .msg.elma,.msg.human,.msg.rh{border-top-right-radius:3px}
 
   /* Caixa de digitar fixa embaixo, com botão de enviar */
   .composer-zone{padding:8px 10px 9px}
@@ -810,13 +816,13 @@ svg{flex:none}
       </div>
       <div class="channel">
         <span class="dot" aria-hidden="true"></span>
-        <span>Canal <b>WAHA · número da ELMA</b></span>
+        <span id="channelLabel">Canal <b>WAHA · número da ELMA</b></span>
         <span class="who-badge" title="Seu perfil: setor RH com papel de administrador dos fluxos">Daniel · RH · Administrador</span>
       </div>
     </div>
 
     <div class="view-switch" role="tablist" aria-label="Abas principais do painel">
-      <button type="button" role="tab" id="viewRhBtn" aria-pressed="false" aria-selected="false">RH<span class="tab-badge" id="rhTabBadge"></span><small>minha fila · colaboradores</small></button>
+      <button type="button" role="tab" id="viewRhBtn" aria-pressed="false" aria-selected="false">RH<span class="tab-badge" id="rhTabBadge"></span><small>número do RH · colaboradores</small></button>
       <button type="button" role="tab" id="viewAllBtn" aria-pressed="true" aria-selected="true">ELMA · Triagens<span class="tab-badge" id="elmaTabBadge"></span><small>todos os atendimentos · admin</small></button>
     </div>
     <p class="view-note" id="viewNote"></p>
@@ -1007,12 +1013,13 @@ function sectorPill(c){
   return '<span class="pill ' + sectorCls(c.sector) + '"><span class="sector-dot" style="background:' + SECTOR_COLORS[c.sector] + '"></span>' + esc(c.sector) + "</span>";
 }
 function scopedConversations(){
-  if (state.view === "rh") return conversations.filter(function(c){ return c.sector === "RH"; });
-  /* Aba ELMA: todos os atendimentos; sub-abas = triagem (redirecionadas
-     aguardando humano) ou a fila de cada setor. */
-  if (state.sector === "triagem") return conversations.filter(function(c){ return c.status === "waiting"; });
-  if (state.sector !== "all") return conversations.filter(function(c){ return c.sector === state.sector; });
-  return conversations.slice();
+  /* Aba RH = conversas reais do número do RH (canal rh).
+     Aba ELMA = número da ELMA, com sub-abas de triagem/setor. */
+  if (state.view === "rh") return conversations.filter(function(c){ return c.canal === "rh"; });
+  var elma = conversations.filter(function(c){ return c.canal !== "rh"; });
+  if (state.sector === "triagem") return elma.filter(function(c){ return c.status === "waiting"; });
+  if (state.sector !== "all") return elma.filter(function(c){ return c.sector === state.sector; });
+  return elma;
 }
 
 var FILTERS = [
@@ -1126,7 +1133,9 @@ function renderFilters() {
 
 function statusPill(c) {
   var s = STATUS[c.status];
-  var label = c.status === "human-other" ? "Com " + c.owner.split(" ")[0] : s.label;
+  var label = c.canal === "rh"
+    ? (c.status === "waiting" ? "Aguardando resposta" : "Número do RH")
+    : (c.status === "human-other" ? "Com " + c.owner.split(" ")[0] : s.label);
   return '<span class="pill ' + s.cls + '">' + esc(label) + "</span>";
 }
 
@@ -1181,7 +1190,7 @@ function renderChatHead() {
   var c = selected();
   var unread = c.unread > 0;
   var mainAction = "";
-  if (c.status === "waiting" || c.status === "bot") {
+  if (c.canal !== "rh" && (c.status === "waiting" || c.status === "bot")) {
     mainAction = '<button type="button" class="btn take" id="takeBtn">' + icon("hand") +
       '<span class="btn-label">Assumir conversa</span></button>';
   } else if (c.status === "human-me") {
@@ -1191,7 +1200,8 @@ function renderChatHead() {
   $("chatHead").innerHTML =
     '<button type="button" class="icon-btn back-btn" id="backBtn" aria-label="Voltar para a lista">' + icon("back", 20) + "</button>" +
     '<div class="avatar" style="background:' + c.color + '">' + initials(c.name) + "</div>" +
-    '<div class="head-id"><h2>' + esc(c.name) + "</h2><p>" + esc(c.business) + " · Setor " + esc(c.sector) + " · " + esc(c.phone) + "</p></div>" +
+     '<div class="head-id"><h2>' + esc(c.name) + "</h2><p>" + esc(c.business) + " · " +
+      (c.canal === "rh" ? "número do RH" : "número da ELMA · Setor " + esc(c.sector)) + " · " + esc(c.phone) + "</p></div>" +
     '<div class="head-actions">' +
       '<button type="button" class="btn ghost-icon' + (unread ? " active" : "") + '" id="toggleReadBtn" ' +
         'aria-pressed="' + unread + '" title="' + (unread ? "Marcar como lida" : "Marcar como não lida") + '">' +
@@ -1210,6 +1220,13 @@ function renderChatHead() {
 function renderStrip() {
   var c = selected();
   var html = "";
+  if (c.canal === "rh") {
+    html = icon("phone") + "<span>Conversa do <b>número do RH</b> com o colaborador — somente leitura no painel por enquanto.</span>";
+    var stripRh = $("controlStrip");
+    stripRh.className = "control-strip human";
+    stripRh.innerHTML = html;
+    return;
+  }
   if (c.status === "bot") {
     html = icon("bot") + "<span>A ELMA está atendendo esta conversa automaticamente.</span>" +
       '<span class="spacer"></span><span>Assuma para responder como humano.</span>';
@@ -1237,21 +1254,46 @@ function signatureOf(m) {
   /* Toda resposta humana sai assinada no formato do WhatsApp: *Nome Sobrenome:* */
   return "*" + (m.author || "Daniel César") + ":*";
 }
+function dayLabel(iso) {
+  if (!iso) return "";
+  var d = new Date(iso), hoje = new Date();
+  var dia = function (x) { return x.getFullYear() + "-" + x.getMonth() + "-" + x.getDate(); };
+  if (dia(d) === dia(hoje)) return "Hoje";
+  var ontem = new Date(hoje); ontem.setDate(hoje.getDate() - 1);
+  if (dia(d) === dia(ontem)) return "Ontem";
+  return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
+}
+function mediaHtml(m) {
+  if (!m.mediaArquivo) return m.mediaTipo ? '<p class="media-loading">[mídia]</p>' : "";
+  return '<div class="media" data-media-canal="' + esc(m.canal || "elma") +
+    '" data-media-arquivo="' + esc(m.mediaArquivo) + '" data-media-tipo="' + esc(m.mediaTipo || "") +
+    '"><span class="media-loading">Carregando mídia…</span></div>';
+}
 function renderMessages() {
   var c = selected();
-  $("messages").innerHTML = '<div class="day-chip">Hoje</div>' + c.messages.map(function (m) {
+  var msgs = c.messages.slice().sort(function (a, b) {
+    return String(a.sentAt || "").localeCompare(String(b.sentAt || ""));
+  });
+  var ultimoDia = "";
+  $("messages").innerHTML = msgs.map(function (m) {
+    var chip = "";
+    var rotulo = dayLabel(m.sentAt);
+    if (rotulo && rotulo !== ultimoDia) { ultimoDia = rotulo; chip = '<div class="day-chip">' + esc(rotulo) + "</div>"; }
     if (m.from === "system") {
-      return '<div class="msg system">' + esc(m.text) + " · " + esc(m.time) + "</div>";
+      return chip + '<div class="msg system">' + esc(m.text) + " · " + esc(m.time) + "</div>";
     }
     var author = m.author ? '<div class="author">' + esc(m.author) + (m.from === "human" ? " · respondeu pelo painel" : "") + "</div>" : "";
-    var body = m.from === "human"
-      ? '<p><strong>' + esc(signatureOf(m)) + "</strong> " + esc(m.text) + "</p>"
-      : "<p>" + esc(m.text) + "</p>";
+    var body = mediaHtml(m) + (m.text
+      ? (m.from === "human"
+          ? '<p><strong>' + esc(signatureOf(m)) + "</strong> " + esc(m.text) + "</p>"
+          : "<p>" + esc(m.text) + "</p>")
+      : "");
     var meta = '<div class="meta">' + esc(m.time) + (m.from === "client" ? "" : ticks()) + "</div>";
-    return '<div class="msg ' + m.from + '">' + author + body + meta + "</div>";
-  }).join("");
+    return chip + '<div class="msg ' + m.from + '">' + author + body + meta + "</div>";
+  }).join("") || '<div class="day-chip">Sem mensagens sincronizadas</div>';
   var box = $("messages");
   box.scrollTop = box.scrollHeight;
+  if (window.carregarMidiasPainel) window.carregarMidiasPainel();
 }
 
 var QUICK = [
@@ -1264,6 +1306,11 @@ var QUICK = [
 function renderComposer() {
   var c = selected();
   var zone = $("composerZone");
+  if (c.canal === "rh") {
+    zone.innerHTML = '<div class="locked-box">' + icon("phone", 22) +
+      "<p><b>Conversa do número do RH — somente leitura.</b> Responder pelo painel ainda não está liberado; por enquanto, responda pelo WhatsApp do RH como hoje.</p></div>";
+    return;
+  }
   if (c.status === "human-me") {
     zone.innerHTML =
       '<div class="quick">' + QUICK.map(function (q, i) {
@@ -1339,8 +1386,8 @@ function renderDetails() {
       "<dt>Responsável</dt><dd>" + esc(c.owner) + "</dd>" +
       "<dt>Não lidas</dt><dd>" + (unread ? c.unread + " mensagem(ns)" : "nenhuma") + "</dd>" +
       "<dt>Telefone</dt><dd>" + esc(c.phone) + "</dd>" +
-      "<dt>Origem</dt><dd>Triagem da ELMA → fila de " + esc(c.sector) + "</dd>" +
-      "<dt>Resposta</dt><dd>Pelo número da ELMA · API/WAHA</dd>" +
+      "<dt>Origem</dt><dd>" + (c.canal === "rh" ? "Número do RH (colaboradores)" : "Triagem da ELMA → fila de " + esc(c.sector)) + "</dd>" +
+      "<dt>Resposta</dt><dd>" + (c.canal === "rh" ? "Somente leitura no painel" : "Pelo número da ELMA · API/WAHA") + "</dd>" +
     "</dl>" +
     "<h3>Ações</h3>" +
     '<button type="button" class="btn" id="detailToggleRead">' + icon(unread ? "mailOpen" : "mail") +
@@ -1349,7 +1396,7 @@ function renderDetails() {
       SECTORS.filter(function(sec){ return sec !== c.sector; }).map(function(sec){
         return '<option value="' + esc(sec) + '">Transferir p/ ' + esc(sec) + "</option>";
       }).join("") + '</select><button type="button" class="btn" id="transferBtn">Transferir</button></div>' +
-    (c.status === "waiting" || c.status === "bot"
+    (c.canal !== "rh" && (c.status === "waiting" || c.status === "bot")
       ? '<button type="button" class="btn take" id="detailTake">' + icon("hand") + "Assumir conversa</button>" : "") +
     (c.status === "human-me"
       ? '<button type="button" class="btn release" id="detailRelease">' + icon("bot") + "Encerrar e devolver à ELMA</button>" : "") +
@@ -1389,15 +1436,18 @@ function renderViewChrome(){
   $("viewRhBtn").setAttribute("aria-selected", String(isRh));
   $("viewAllBtn").setAttribute("aria-pressed", String(!isRh));
   $("viewAllBtn").setAttribute("aria-selected", String(!isRh));
-  var rhWaiting = conversations.filter(function(c){ return c.sector === "RH" && c.status === "waiting"; }).length;
-  var elmaWaiting = conversations.filter(function(c){ return c.status === "waiting"; }).length;
+  var rhWaiting = conversations.filter(function(c){ return c.canal === "rh" && c.status === "waiting"; }).length;
+  var elmaWaiting = conversations.filter(function(c){ return c.canal !== "rh" && c.status === "waiting"; }).length;
+  $("channelLabel").innerHTML = isRh
+    ? "Canal <b>WAHA · número do RH</b>"
+    : "Canal <b>WAHA · número da ELMA</b>";
   $("rhTabBadge").textContent = rhWaiting ? String(rhWaiting) : "";
-  $("rhTabBadge").title = rhWaiting + " aguardando humano na fila do RH";
+  $("rhTabBadge").title = rhWaiting + " aguardando resposta no número do RH";
   $("elmaTabBadge").textContent = elmaWaiting ? String(elmaWaiting) : "";
   $("elmaTabBadge").title = elmaWaiting + " triagem(ns) aguardando humano em todos os setores";
   $("viewNote").innerHTML = isRh
-    ? "<b>Aba RH — sua fila.</b> Só as conversas de colaboradores que a ELMA triou e redirecionou para o RH. É onde você trabalha no dia a dia."
-    : "<b>Aba ELMA — triagens e todos os atendimentos.</b> Como administrador, você enxerga tudo: use as sub-abas para responder as conversas redirecionadas de cada setor.";
+    ? "<b>Aba RH — número do RH.</b> Conversas reais com os colaboradores pelo número do RH, somente leitura por enquanto."
+    : "<b>Aba ELMA — triagens e todos os atendimentos.</b> Conversas do número da ELMA; use as sub-abas por setor.";
   if (isRh) {
     $("sectorFilters").innerHTML = "";
     $("adminSummary").innerHTML = "";
@@ -1408,9 +1458,9 @@ function renderViewChrome(){
     { key: "all", label: "Todos" }
   ].concat(SECTORS.map(function(sec){ return { key: sec, label: sec }; }));
   $("sectorFilters").innerHTML = chips.map(function(ch){
-    var n = ch.key === "all" ? conversations.length
+    var n = ch.key === "all" ? conversations.filter(function(c){ return c.canal !== "rh"; }).length
       : ch.key === "triagem" ? elmaWaiting
-      : conversations.filter(function(c){ return c.sector === ch.key; }).length;
+      : conversations.filter(function(c){ return c.canal !== "rh" && c.sector === ch.key; }).length;
     var dot = (ch.key === "all" || ch.key === "triagem") ? "" : '<span class="sector-dot" style="background:' + SECTOR_COLORS[ch.key] + '"></span>';
     return '<button type="button" class="sector-chip" data-sector="' + esc(ch.key) + '" aria-pressed="' + (state.sector===ch.key) + '">' + dot + esc(ch.label) + '<span class="n">' + n + "</span></button>";
   }).join("");
@@ -1425,7 +1475,7 @@ function renderViewChrome(){
   $("adminSummary").innerHTML =
     '<div class="admin-summary"><h3>Filas por setor <span>aba ELMA</span></h3><div class="sector-grid">' +
     SECTORS.map(function(sec){
-      var list = conversations.filter(function(c){return c.sector===sec;});
+      var list = conversations.filter(function(c){return c.canal !== "rh" && c.sector===sec;});
       var waiting = list.filter(function(c){return c.status==="waiting";}).length;
       var unread = list.reduce(function(a,c){return a+c.unread;},0);
       var human = list.filter(function(c){return c.status.indexOf("human")===0;}).length;
@@ -1851,7 +1901,7 @@ $("viewRhBtn").addEventListener("click", function(){
   var vis = scopedConversations();
   if (vis.length && vis.indexOf(selected()) === -1) state.selectedId = vis[0].id;
   renderAll(false);
-  toast("Aba RH: sua fila de colaboradores.");
+  toast("Aba RH: conversas do número do RH.");
 });
 $("viewAllBtn").addEventListener("click", function(){
   state.view = "elma"; state.sector = "all";
