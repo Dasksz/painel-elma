@@ -482,6 +482,7 @@ svg{flex:none}
 .login-form input,.login-form select{border:1px solid var(--line);border-radius:12px;background:var(--panel-2);color:var(--ink);padding:12px 13px;font:inherit;width:100%}
 .login-form input:focus,.login-form select:focus{outline:none;border-color:var(--green);background:var(--panel)}
 .login-submit{background:var(--green);border:0;color:#fff;border-radius:13px;font-weight:800;padding:13px;font-size:15px;margin-top:4px}
+.login-error{background:#7f1d1d;color:#fecaca;border:1px solid #ef4444;border-radius:10px;padding:10px 12px;font-size:14px;line-height:1.4}
 .login-note{font-size:12.5px;color:var(--muted);margin:14px 0 0;text-align:center;line-height:1.5}
 .waiting-box{text-align:center;padding:8px 2px 2px}
 .waiting-icon{width:64px;height:64px;border-radius:50%;background:var(--amber-bg);color:var(--amber);display:grid;place-items:center;margin:4px auto 14px}
@@ -896,8 +897,8 @@ svg{flex:none}
     <div id="loginMain">
       <div class="login-reuse">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
-        <div><b>Use o mesmo login do sistema do RH</b>
-        <span>Mesmo e-mail e mesma senha — sem criar outra conta. O setor e o papel aqui no painel são definidos à parte e não mudam suas permissões no RH.</span></div>
+        <div><b>Use o mesmo login do Evolution</b>
+        <span>Mesmo e-mail e mesma senha do ANUAL-EVOLUTION — não é a senha do sistema do RH. O setor e o papel aqui no painel são definidos à parte.</span></div>
       </div>
       <div class="login-tabs" role="group" aria-label="Entrar ou solicitar acesso">
         <button type="button" id="tabLogin" aria-pressed="true">Entrar</button>
@@ -905,10 +906,11 @@ svg{flex:none}
       </div>
       <div class="success-box" id="loginSuccess" hidden><b>Senha redefinida.</b> Entre com a nova senha. Por segurança, as outras sessões foram encerradas.</div>
       <form class="login-form" id="loginForm">
-        <label>E-mail do sistema do RH<input type="email" id="loginEmail" value="danielcezar@primedistribuicaoba.com.br" required autocomplete="email"></label>
-        <label>Senha do sistema do RH<input type="password" id="loginPassword" placeholder="Sua senha" required autocomplete="current-password"></label>
+        <label>E-mail do Evolution<input type="email" id="loginEmail" value="danielcezar@primedistribuicaoba.com.br" required autocomplete="email"></label>
+        <label>Senha do Evolution<input type="password" id="loginPassword" placeholder="Sua senha" required autocomplete="current-password"></label>
         <button class="forgot-link" type="button" id="forgotLink">Esqueci minha senha</button>
-        <button class="login-submit" type="submit">Entrar no painel</button>
+        <div class="login-error" id="loginError" role="alert" hidden></div>
+        <button class="login-submit" type="submit" id="loginSubmit">Entrar no painel</button>
         <p class="login-note">Etapa 3: assumir e responder pelo painel — ELMA pelo número da ELMA, assinado; RH pelo número do RH. Envio em modo de teste até liberar.</p>
       </form>
       <form class="login-form" id="signupForm" hidden>
@@ -2271,7 +2273,7 @@ fillSignupSectors();
 renderAll(false);
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/js/painel-elma-data.js?v=20261231c"></script>
+<script src="assets/js/painel-elma-data.js?v=20261231d"></script>
 <script>
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", function () {

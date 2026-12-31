@@ -6,7 +6,9 @@
 (function () {
   var SUPABASE_URL = "https://vawrdqreibhlfsfvxbpv.supabase.co";
   var SUPABASE_KEY = "sb_publishable_FS_qFjQHNy87SXjpyZZy2g_ICWQiVes";
-  var client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  var client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
+  });
   var carregado = false, salvando = null, progressoAtual = 0, progressoTimer = null, meuEmail = "";
   /* Porcentagem por etapas reais: sessão → fila salva → sincronização WAHA → conversas. */
   function setProgresso(alvo, rotulo) {
@@ -224,13 +226,23 @@
     e.preventDefault(); e.stopImmediatePropagation();
     var email = document.getElementById("loginEmail").value.trim().toLowerCase();
     var senha = document.getElementById("loginPassword").value;
+    var caixaErro = document.getElementById("loginError");
+    if (caixaErro) caixaErro.hidden = true;
+    var btn = document.getElementById("loginSubmit");
+    if (btn) { btn.disabled = true; btn.textContent = "Entrando…"; }
     setProgresso(15, "Verificando sua sessão…");
-    var error;
-    try { error = (await comTimeout(client.auth.signInWithPassword({ email: email, password: senha }), 12000, "login")).error; }
+    var resultado, error;
+    try { resultado = await comTimeout(client.auth.signInWithPassword({ email: email, password: senha }), 15000, "login"); error = resultado.error; }
     catch (e) { error = e; }
-    if (error) {
+    if (btn) { btn.disabled = false; btn.textContent = "Entrar no painel"; }
+    if (error || !resultado || !resultado.data || !resultado.data.session) {
       var ov = document.getElementById("loadingOverlay"); if (ov) ov.hidden = true;
-      toast("Login não aceito ou demorou demais: confira e-mail, senha e internet."); return;
+      progressoAtual = 0;
+      var msg = (error && /invalid login credentials/i.test(error.message || ""))
+        ? "E-mail ou senha não conferem com o Evolution. É a senha do ANUAL-EVOLUTION, não a do sistema do RH. Confira e tente de novo."
+        : "Não consegui entrar agora (" + ((error && error.message) || "sem sessão") + "). Confira a internet e tente de novo.";
+      if (caixaErro) { caixaErro.textContent = msg; caixaErro.hidden = false; }
+      toast(msg); return;
     }
     meuEmail = email;
     document.getElementById("loginScreen").classList.remove("open");
@@ -378,4 +390,15 @@
       mostrarErroCarregamento("O carregamento está demorando mais que o normal. Tente de novo ou continue para ver o painel.");
     }
   }, 25000);
+  /* Esqueci minha senha de verdade (Evolution). */
+  var forgot = document.getElementById("forgotForm");
+  if (forgot) forgot.addEventListener("submit", async function (e) {
+    e.preventDefault(); e.stopImmediatePropagation();
+    var email = document.getElementById("forgotEmail").value.trim().toLowerCase();
+    var r = await client.auth.resetPasswordForEmail(email, {
+      redirectTo: window.location.origin + window.location.pathname });
+    if (r.error) { toast("Não consegui enviar o e-mail de redefinição agora."); return; }
+    document.getElementById("forgotSentEmail").textContent = email;
+    showLoginView("sent");
+  }, true);
 })();
