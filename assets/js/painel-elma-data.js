@@ -75,6 +75,7 @@
     });
     if (conversations.length) state.selectedId = conversations[0].id;
     carregado = true;
+    var ov = document.getElementById("loadingOverlay"); if (ov) ov.hidden = true;
     renderAll(true); fillSignupSectors();
   }
 
@@ -121,6 +122,7 @@
   };
 
   async function sincronizar() {
+    await carregar(); /* mostra já a última fila salva; sincroniza em seguida */
     var { data, error } = await client.functions.invoke("elma-waha-sync");
     if (error) { await carregar(); toast("Não consegui atualizar do WAHA agora; mostrando a última fila sincronizada."); return; }
     await carregar();
@@ -166,6 +168,7 @@
 
   /* Sessão já aberta entra direto e atualiza a fila. */
   client.auth.getSession().then(async function (r) {
+    if (!r.data.session) { var ov2 = document.getElementById("loadingOverlay"); if (ov2) ov2.hidden = true; }
     if (r.data.session) {
       document.getElementById("loginScreen").classList.remove("open");
       await sincronizar();
