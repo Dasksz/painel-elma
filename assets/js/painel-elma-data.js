@@ -69,6 +69,24 @@
   }
   var CORES = ["#0f766e", "#be123c", "#15803d", "#1d4ed8", "#7c3aed", "#b45309", "#be185d"];
 
+  var abaInicialAplicada = false;
+  /* Aba inicial: última aba usada neste aparelho; na primeira vez, pelo
+     setor do usuário — RH abre na aba RH, demais setores abrem na ELMA
+     já filtrada no setor deles. Administrador com setor RH (Daniel)
+     abre no RH, que é o trabalho dele; a ELMA fica a um toque. */
+  function aplicarAbaInicial() {
+    if (abaInicialAplicada || !meuEmail) return;
+    abaInicialAplicada = true;
+    var ultima = null;
+    try { ultima = localStorage.getItem("painel_view"); } catch (e) {}
+    if (ultima === "rh" || ultima === "elma") { state.view = ultima; state.sector = "all"; return; }
+    var eu = (TEAM || []).find(function (u) { return (u.email || "").toLowerCase() === meuEmail; });
+    var setores = (eu && eu.sectors) || [];
+    if (setores.indexOf("RH") !== -1) { state.view = "rh"; state.sector = "all"; }
+    else if (setores.length) { state.view = "elma"; state.sector = setores[0]; }
+    else { state.view = "elma"; state.sector = "all"; }
+  }
+
   async function carregar() {
     var [setores, usuarios, cadastros, respostas, config, regras, chamados, mensagens] =
       await comTimeout(Promise.all([
@@ -155,7 +173,10 @@
       c.messages = c.messages.filter(function (m) { return !(m.msgId && idsRh[m.msgId]); });
       return true;
     });
-    if (conversations.length && !conversations.some(function(c){return c.id===state.selectedId;})) state.selectedId = conversations[0].id;
+    aplicarAbaInicial();
+    var visIni = scopedConversations();
+    if (visIni.length && !visIni.some(function(c){return c.id===state.selectedId;})) state.selectedId = visIni[0].id;
+    else if (conversations.length && !conversations.some(function(c){return c.id===state.selectedId;})) state.selectedId = conversations[0].id;
     detectarNovidades();
     carregado = true;
     renderAll(true); fillSignupSectors();
@@ -241,18 +262,20 @@
   atualizarStatusNotif();
   /* ---------- Checagem de permissões ao abrir/logar ----------
      Avisa uma vez e adia 7 dias se tocar em Depois; não insiste. */
-  var permChecado=false;
   function instalado(){ return window.matchMedia("(display-mode: standalone)").matches || navigator.standalone===true; }
+  /* Checa logo ao abrir/entrar e ao voltar ao app, sem esperar a
+     sincronização. "Depois" vale só para esta abertura: na próxima,
+     se continuar desativado, avisa de novo. O Android não expõe à web
+     a restrição de bateria/segundo plano, então esse item acompanha o
+     aviso sempre que as notificações estiverem desativadas. */
   async function checarPermissoes(){
-    if(permChecado) return; permChecado=true;
-    var adiadoAte=+localStorage.getItem("painel_perm_adiado_ate")||0;
-    if(Date.now()<adiadoAte) return;
+    try{ if(sessionStorage.getItem("painel_perm_depois")==="1") return; }catch(e){}
     var itens=[];
     if(!("Notification" in window)) itens.push({t:"Notificações não suportadas",d:"Este navegador não mostra avisos. Use o app instalado no celular."});
     else if(Notification.permission==="denied") itens.push({t:"Notificações bloqueadas",d:"Ative em Configurações do aparelho › Aplicativos › ELMA · Atendimento › Notificações (ou no cadeado do site, no navegador)."});
     else if(!notifAtiva()) itens.push({t:"Notificações desativadas",d:"Sem isso você não é avisado de mensagem nova nem de cliente aguardando humano."});
     if(!instalado()) itens.push({t:"App não instalado",d:"Instalado, o painel roda em segundo plano e avisa mesmo fora da tela. Menu do navegador › Instalar app."});
-    else if(localStorage.getItem("painel_bg_ok")!=="1") itens.push({t:"Funcionamento em segundo plano",d:"Para o Android não pausar os avisos: Configurações › Aplicativos › ELMA · Atendimento › Bateria › Sem restrições. Toque em Ativar agora depois de conferir."});
+    else if(localStorage.getItem("painel_bg_ok")!=="1" || !notifAtiva()) itens.push({t:"Funcionamento em segundo plano",d:"Para o Android não pausar os avisos: Configurações › Aplicativos › ELMA · Atendimento › Bateria › Sem restrições. Toque em Ativar agora depois de conferir."});
     var persistido=true;
     try{ if(navigator.storage && navigator.storage.persisted) persistido=await navigator.storage.persisted(); }catch(e){}
     if(!persistido) itens.push({t:"Armazenamento não garantido",d:"O aparelho pode apagar a sessão e o cache do painel. Ativar agora pede a proteção."});
@@ -264,7 +287,7 @@
   }
   var permLater=document.getElementById("permLater");
   if(permLater) permLater.addEventListener("click",function(){
-    localStorage.setItem("painel_perm_adiado_ate",String(Date.now()+7*24*3600*1000));
+    try{ sessionStorage.setItem("painel_perm_depois","1"); }catch(e){}
     document.getElementById("permOverlay").classList.remove("open");
   });
   var permActivate=document.getElementById("permActivate");
@@ -284,6 +307,9 @@
     }
     document.getElementById("permOverlay").classList.remove("open");
     toast(notifAtiva()?"Permissões ativadas neste aparelho.":"Confira as instruções e ative nas configurações do aparelho.");
+  });
+  document.addEventListener("visibilitychange",function(){
+    if(document.visibilityState==="visible" && meuEmail) checarPermissoes();
   });
   /* Atualização periódica com painel aberto: fila a cada 60s e WAHA a cada 3 min. */
   var ciclos=0;
@@ -392,8 +418,8 @@
     }
     meuEmail = email;
     document.getElementById("loginScreen").classList.remove("open");
-    await sincronizar();
     checarPermissoes();
+    await sincronizar();
   }, true);
 
   document.getElementById("signupForm").addEventListener("submit", async function (e) {
@@ -524,8 +550,8 @@
     if (!r.data.session) { var ov2 = document.getElementById("loadingOverlay"); if (ov2) ov2.hidden = true; return; }
     meuEmail = (r.data.session.user.email || "").toLowerCase();
     document.getElementById("loginScreen").classList.remove("open");
-    await sincronizar();
     checarPermissoes();
+    await sincronizar();
   }).catch(function () {
     mostrarErroCarregamento("Não consegui verificar sua sessão. Confira a internet e tente de novo, ou continue para a tela de login.");
     document.getElementById("loadingContinue").onclick = function () {

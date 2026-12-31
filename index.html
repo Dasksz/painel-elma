@@ -912,7 +912,7 @@ svg{flex:none}
 
 
 <!-- ===== Modal: permissões do aparelho ===== -->
-<div class="overlay" id="permOverlay" role="dialog" aria-modal="true" aria-labelledby="permTitle">
+<div class="overlay" id="permOverlay" style="z-index:96" role="dialog" aria-modal="true" aria-labelledby="permTitle">
   <div class="modal">
     <h2 id="permTitle">Permissões para não perder atendimento</h2>
     <p>Confira o que está desativado neste aparelho:</p>
@@ -2178,14 +2178,14 @@ setInterval(function () {
 
 
 $("viewRhBtn").addEventListener("click", function(){
-  state.view = "rh"; state.sector = "all";
+  state.view = "rh"; state.sector = "all"; try{localStorage.setItem("painel_view","rh");}catch(e){}
   var vis = scopedConversations();
   if (vis.length && vis.indexOf(selected()) === -1) state.selectedId = vis[0].id;
   renderAll(false);
   toast("Aba RH: conversas do número do RH.");
 });
 $("viewAllBtn").addEventListener("click", function(){
-  state.view = "elma"; state.sector = "all";
+  state.view = "elma"; state.sector = "all"; try{localStorage.setItem("painel_view","elma");}catch(e){}
   var vis = scopedConversations();
   if (vis.length && vis.indexOf(selected()) === -1) state.selectedId = vis[0].id;
   renderAll(false);
@@ -2368,7 +2368,7 @@ fillSignupSectors();
 renderAll(false);
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/js/painel-elma-data.js?v=20261231h"></script>
+<script src="assets/js/painel-elma-data.js?v=20261231i"></script>
 <script>
 if ("serviceWorker" in navigator) {
   /* Atualização forçada: nunca ficar preso numa versão antiga em cache.
