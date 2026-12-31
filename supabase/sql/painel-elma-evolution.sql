@@ -181,3 +181,6 @@ alter table public.elma_mensagens drop constraint if exists elma_mensagens_pkey;
 alter table public.elma_mensagens add constraint elma_mensagens_pkey primary key (canal, id);
 alter table public.elma_mensagens add constraint elma_mensagens_chat_id_fkey
   foreign key (canal, chat_id) references public.elma_chamados(canal, chat_id) on delete cascade;
+alter table public.elma_chamados drop constraint if exists elma_chamados_status_check;
+alter table public.elma_chamados add constraint elma_chamados_status_check
+  check (status in ('bot','waiting','human','human-me','human-other','closed'));

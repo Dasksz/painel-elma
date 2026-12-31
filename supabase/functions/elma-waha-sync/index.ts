@@ -77,13 +77,13 @@ Deno.serve(async (req) => {
   };
 
   const resultado: Record<string, number | string> = {};
-  for (const canal of canais()) {
+  await Promise.all(canais().map(async (canal) => {
     try {
       resultado[canal.nome] = await sincronizarCanal(supabase, canal, setorDe);
     } catch (e) {
       resultado[canal.nome] = `erro: ${e instanceof Error ? e.message : e}`;
     }
-  }
+  }));
   const sincronizados = Object.values(resultado)
     .reduce((s, v) => s + (typeof v === "number" ? v : 0), 0);
   return new Response(JSON.stringify({ ok: true, sincronizados, canais: resultado }), {
@@ -119,7 +119,10 @@ async function sincronizarCanal(
   const nomeDe = (chatId: string) => nomes.get(chatId) || nomes.get(chatId.split("@")[0]) || "";
 
   let sincronizados = 0;
-  for (const chat of chats) {
+  const fila = [...chats];
+  async function trabalhador() {
+   while (fila.length) {
+    const chat = fila.shift();
     const chatId: string = chat.id;
     if (!chatId || chatId.endsWith("@g.us") || chatId === "status@broadcast") continue;
     const last = chat.lastMessage ?? {};
@@ -165,6 +168,8 @@ async function sincronizarCanal(
       };
     });
     if (rows.length) await supabase.from("elma_mensagens").upsert(rows, { onConflict: "canal,id" });
+   }
   }
+  await Promise.all(Array.from({ length: 8 }, trabalhador));
   return sincronizados;
 }
