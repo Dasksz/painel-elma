@@ -1,4 +1,4 @@
-const CACHE = "painel-elma-v13";
+const CACHE = "painel-elma-v14";
 const CORE = ["./", "./index.html", "./manifest.webmanifest",
   "./assets/js/painel-elma-data.js",
   "./assets/icons/icon.svg"];
@@ -20,4 +20,12 @@ self.addEventListener("fetch", (e) => {
       return r;
     }).catch(() => caches.match(e.request, { ignoreSearch: true }))
   );
+});
+
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  e.waitUntil(clients.matchAll({ type: "window", includeUncontrolled: true }).then((lista) => {
+    for (const c of lista) { if ("focus" in c) return c.focus(); }
+    return clients.openWindow("./");
+  }));
 });

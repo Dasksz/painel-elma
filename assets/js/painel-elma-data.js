@@ -149,10 +149,102 @@
       c.messages = c.messages.filter(function (m) { return !(m.msgId && idsRh[m.msgId]); });
       return true;
     });
-    if (conversations.length) state.selectedId = conversations[0].id;
+    if (conversations.length && !conversations.some(function(c){return c.id===state.selectedId;})) state.selectedId = conversations[0].id;
+    detectarNovidades();
     carregado = true;
     renderAll(true); fillSignupSectors();
   }
+
+
+  /* ---------- Notificações (aparelho, com painel aberto/em segundo plano) ----------
+     Sem servidor de push: com o app totalmente fechado o aviso não chega;
+     aberto ou em segundo plano, atualiza a fila e avisa. */
+  var notifBase = null, notifAudio = null, atualizando = false;
+  function notifAtiva(){ return localStorage.getItem("painel_notif")==="1" && "Notification" in window && Notification.permission==="granted"; }
+  function atualizarStatusNotif(){
+    var el=document.getElementById("notifStatus"); if(!el) return;
+    if(!("Notification" in window)) el.textContent="Este aparelho/navegador não suporta notificações";
+    else if(Notification.permission==="denied") el.textContent="Bloqueadas nas configurações do aparelho";
+    else if(notifAtiva()) el.textContent="Ativadas neste aparelho — toque para desativar";
+    else el.textContent="Toque para ativar avisos neste aparelho";
+  }
+  function somAviso(){
+    try{
+      notifAudio = notifAudio || new (window.AudioContext||window.webkitAudioContext)();
+      if(notifAudio.state==="suspended") notifAudio.resume();
+      [880,1174].forEach(function(f,i){
+        var o=notifAudio.createOscillator(), g=notifAudio.createGain();
+        o.frequency.value=f; o.type="sine";
+        g.gain.setValueAtTime(0.0001, notifAudio.currentTime+i*0.16);
+        g.gain.exponentialRampToValueAtTime(0.18, notifAudio.currentTime+i*0.16+0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, notifAudio.currentTime+i*0.16+0.15);
+        o.connect(g).connect(notifAudio.destination);
+        o.start(notifAudio.currentTime+i*0.16); o.stop(notifAudio.currentTime+i*0.16+0.16);
+      });
+    }catch(e){}
+    if(navigator.vibrate) navigator.vibrate([80,60,80]);
+  }
+  function badgeAviso(){
+    var aguardando=conversations.filter(function(c){return c.status==="waiting";}).length;
+    var naoLidas=conversations.reduce(function(a,c){return a+(c.unread||0);},0);
+    var n=aguardando+naoLidas;
+    document.title=(n? "("+n+") ":"")+"ELMA · Atendimento";
+    if(navigator.setAppBadge){ if(n) navigator.setAppBadge(n).catch(function(){}); else if(navigator.clearAppBadge) navigator.clearAppBadge().catch(function(){}); }
+  }
+  function avisar(titulo, corpo, tag){
+    somAviso(); badgeAviso();
+    if(document.visibilityState==="visible") { toast(titulo+" — "+corpo); return; }
+    if(!notifAtiva()) return;
+    var opts={body:corpo, icon:"assets/icons/icon.svg", badge:"assets/icons/icon.svg", tag:tag, renotify:true, vibrate:[80,60,80]};
+    if(navigator.serviceWorker && navigator.serviceWorker.ready){
+      navigator.serviceWorker.ready.then(function(reg){ reg.showNotification(titulo,opts); }).catch(function(){ try{new Notification(titulo,opts);}catch(e){} });
+    } else { try{new Notification(titulo,opts);}catch(e){} }
+  }
+  function detectarNovidades(){
+    badgeAviso();
+    var atual={};
+    conversations.forEach(function(c){
+      var ultimaCliente=null;
+      c.messages.forEach(function(m){ if(m.from==="client") ultimaCliente=m; });
+      atual[c.id]={msg:ultimaCliente?ultimaCliente.msgId:null, status:c.status};
+    });
+    if(!notifBase){ notifBase=atual; return; }
+    conversations.forEach(function(c){
+      var antes=notifBase[c.id];
+      var ultimaCliente=null;
+      c.messages.forEach(function(m){ if(m.from==="client") ultimaCliente=m; });
+      var novaMsg = ultimaCliente && (!antes || antes.msg!==ultimaCliente.msgId);
+      var virouAguardando = c.status==="waiting" && (!antes || antes.status!=="waiting");
+      if(virouAguardando) avisar("Aguardando humano · "+c.name, (c.preview||"Nova triagem na fila")+" ("+(c.canal==="rh"?"número do RH":c.sector)+")", "aguardando-"+c.id);
+      else if(novaMsg) avisar("Nova mensagem · "+c.name, ultimaCliente.text||"[mídia]", "msg-"+c.id);
+    });
+    notifBase=atual;
+  }
+  var notifBtn=document.getElementById("notifBtn");
+  if(notifBtn) notifBtn.addEventListener("click", async function(){
+    if(!("Notification" in window)){ toast("Este aparelho/navegador não suporta notificações."); return; }
+    if(notifAtiva()){
+      localStorage.setItem("painel_notif","0"); atualizarStatusNotif();
+      toast("Notificações desativadas neste aparelho."); return;
+    }
+    var permissao = Notification.permission==="granted" ? "granted" : await Notification.requestPermission();
+    if(permissao!=="granted"){ atualizarStatusNotif(); toast("Permissão de notificação não concedida."); return; }
+    localStorage.setItem("painel_notif","1"); atualizarStatusNotif(); somAviso();
+    toast("Notificações ativadas. Com o app totalmente fechado o aviso não chega — deixe aberto ou em segundo plano.");
+  });
+  atualizarStatusNotif();
+  /* Atualização periódica com painel aberto: fila a cada 60s e WAHA a cada 3 min. */
+  var ciclos=0;
+  setInterval(async function(){
+    if(!meuEmail || atualizando) return;
+    var campo=document.getElementById("composerInput");
+    if(campo && campo.value.trim()) return; /* não apaga o que está sendo escrito */
+    atualizando=true; ciclos++;
+    try{
+      if(ciclos%3===0) await comTimeout(client.functions.invoke("elma-waha-sync"),30000,"waha");
+      await carregar();
+    }catch(e){} finally{ atualizando=false; }
+  },60000);
 
   /* Salva as configurações (etapa 1) sempre que a administração muda algo. */
   async function salvarConfig() {
