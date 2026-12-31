@@ -239,6 +239,52 @@
     toast("Notificações ativadas. Com o app totalmente fechado o aviso não chega — deixe aberto ou em segundo plano.");
   });
   atualizarStatusNotif();
+  /* ---------- Checagem de permissões ao abrir/logar ----------
+     Avisa uma vez e adia 7 dias se tocar em Depois; não insiste. */
+  var permChecado=false;
+  function instalado(){ return window.matchMedia("(display-mode: standalone)").matches || navigator.standalone===true; }
+  async function checarPermissoes(){
+    if(permChecado) return; permChecado=true;
+    var adiadoAte=+localStorage.getItem("painel_perm_adiado_ate")||0;
+    if(Date.now()<adiadoAte) return;
+    var itens=[];
+    if(!("Notification" in window)) itens.push({t:"Notificações não suportadas",d:"Este navegador não mostra avisos. Use o app instalado no celular."});
+    else if(Notification.permission==="denied") itens.push({t:"Notificações bloqueadas",d:"Ative em Configurações do aparelho › Aplicativos › ELMA · Atendimento › Notificações (ou no cadeado do site, no navegador)."});
+    else if(!notifAtiva()) itens.push({t:"Notificações desativadas",d:"Sem isso você não é avisado de mensagem nova nem de cliente aguardando humano."});
+    if(!instalado()) itens.push({t:"App não instalado",d:"Instalado, o painel roda em segundo plano e avisa mesmo fora da tela. Menu do navegador › Instalar app."});
+    else if(localStorage.getItem("painel_bg_ok")!=="1") itens.push({t:"Funcionamento em segundo plano",d:"Para o Android não pausar os avisos: Configurações › Aplicativos › ELMA · Atendimento › Bateria › Sem restrições. Toque em Ativar agora depois de conferir."});
+    var persistido=true;
+    try{ if(navigator.storage && navigator.storage.persisted) persistido=await navigator.storage.persisted(); }catch(e){}
+    if(!persistido) itens.push({t:"Armazenamento não garantido",d:"O aparelho pode apagar a sessão e o cache do painel. Ativar agora pede a proteção."});
+    if(!itens.length) return;
+    var lista=document.getElementById("permList"), ov=document.getElementById("permOverlay");
+    if(!lista||!ov) return;
+    lista.innerHTML=itens.map(function(i){return "<li><b>"+i.t+"</b><span>"+i.d+"</span></li>";}).join("");
+    ov.classList.add("open");
+  }
+  var permLater=document.getElementById("permLater");
+  if(permLater) permLater.addEventListener("click",function(){
+    localStorage.setItem("painel_perm_adiado_ate",String(Date.now()+7*24*3600*1000));
+    document.getElementById("permOverlay").classList.remove("open");
+  });
+  var permActivate=document.getElementById("permActivate");
+  if(permActivate) permActivate.addEventListener("click",async function(){
+    var hint=document.getElementById("permHint");
+    try{ if(navigator.storage && navigator.storage.persist) await navigator.storage.persist(); }catch(e){}
+    if("Notification" in window && Notification.permission==="default"){
+      var p=await Notification.requestPermission();
+      if(p==="granted"){ localStorage.setItem("painel_notif","1"); atualizarStatusNotif(); somAviso(); }
+    } else if("Notification" in window && Notification.permission==="granted"){
+      localStorage.setItem("painel_notif","1"); atualizarStatusNotif();
+    }
+    if(instalado()) localStorage.setItem("painel_bg_ok","1");
+    if("Notification" in window && Notification.permission==="denied"){
+      if(hint){ hint.hidden=false; hint.textContent="As notificações estão bloqueadas e o painel não consegue liberar daqui: Configurações do aparelho › Aplicativos › ELMA · Atendimento › Notificações › Permitir. Depois volte aqui."; }
+      return;
+    }
+    document.getElementById("permOverlay").classList.remove("open");
+    toast(notifAtiva()?"Permissões ativadas neste aparelho.":"Confira as instruções e ative nas configurações do aparelho.");
+  });
   /* Atualização periódica com painel aberto: fila a cada 60s e WAHA a cada 3 min. */
   var ciclos=0;
   setInterval(async function(){
@@ -347,6 +393,7 @@
     meuEmail = email;
     document.getElementById("loginScreen").classList.remove("open");
     await sincronizar();
+    checarPermissoes();
   }, true);
 
   document.getElementById("signupForm").addEventListener("submit", async function (e) {
@@ -478,6 +525,7 @@
     meuEmail = (r.data.session.user.email || "").toLowerCase();
     document.getElementById("loginScreen").classList.remove("open");
     await sincronizar();
+    checarPermissoes();
   }).catch(function () {
     mostrarErroCarregamento("Não consegui verificar sua sessão. Confira a internet e tente de novo, ou continue para a tela de login.");
     document.getElementById("loadingContinue").onclick = function () {
