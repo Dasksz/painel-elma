@@ -1,9 +1,11 @@
-const CACHE = "painel-elma-v16";
+const CACHE = "painel-elma-v17";
 const CORE = ["./", "./index.html", "./manifest.webmanifest",
-  "./assets/js/painel-elma-data.js",
+  "./assets/js/painel-elma-data.js?v=20261231g",
   "./assets/icons/icon.svg"];
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE)
+    .then((c) => c.addAll(CORE.map((u) => new Request(u, { cache: "reload" }))))
+    .then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((ks) =>
@@ -14,7 +16,7 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== self.location.origin) return;
   e.respondWith(
-    fetch(e.request).then((r) => {
+    fetch(e.request, { cache: "no-store" }).then((r) => {
       const copy = r.clone();
       caches.open(CACHE).then((c) => c.put(e.request, copy));
       return r;

@@ -987,6 +987,41 @@ svg{flex:none}
     </div>
   </div>
 </div>
+<script>
+/* Rede de segurança do login: alterna as telas de "esqueci minha senha"
+   sem depender do script principal nem do painel-elma-data.js.
+   Se qualquer um deles falhar, o toque continua funcionando. */
+(function(){
+  function view(nome){
+    [["loginMain","main"],["waitingMain","waiting"],["forgotMain","forgot"],
+     ["forgotSentMain","sent"],["resetMain","reset"]].forEach(function(par){
+      var el=document.getElementById(par[0]); if(el) el.hidden = par[1]!==nome;
+    });
+    var ls=document.getElementById("loginScreen"); if(ls) ls.classList.add("open");
+  }
+  document.addEventListener("click", function(e){
+    var t=e.target;
+    if(!t || !t.id) return;
+    if(t.id==="forgotLink"){
+      var fe=document.getElementById("forgotEmail"), le=document.getElementById("loginEmail");
+      if(fe&&le) fe.value=le.value.trim();
+      view("forgot");
+      setTimeout(function(){ if(fe) fe.focus(); },50);
+    } else if(t.id==="forgotBack"||t.id==="forgotSentBack"||t.id==="resetBack"||t.id==="waitingBack"){
+      view("main");
+    } else if(t.id==="tabLogin"||t.id==="tabSignup"){
+      var signup=t.id==="tabSignup";
+      var lf=document.getElementById("loginForm"), sf=document.getElementById("signupForm");
+      if(lf) lf.hidden=signup;
+      if(sf) sf.hidden=!signup;
+      var tl=document.getElementById("tabLogin"), ts=document.getElementById("tabSignup");
+      if(tl) tl.setAttribute("aria-pressed",String(!signup));
+      if(ts) ts.setAttribute("aria-pressed",String(signup));
+      view("main");
+    }
+  });
+})();
+</script>
 <div class="overlay" id="adminOverlay" role="dialog" aria-modal="true" aria-labelledby="adminTitle">
   <div class="modal wide">
     <h2 id="adminTitle">Administração / Configurações</h2>
@@ -1476,7 +1511,7 @@ function renderDetails() {
       return '<li class="' + e.kind + '"><span class="tdot"></span><span>' + esc(e.text) +
         "<time>" + esc(e.time) + "</time></span></li>";
     }).join("") + "</ul>" +
-    '<p class="note">A ELMA tria e redireciona para a fila do setor neste painel; o responsável assume (a ELMA pausa só nesta conversa) e responde pelo <b>próprio número da ELMA</b> via API/WAHA, assinado com nome e sobrenome — nunca por outro número. No canal RH, responde pelo número do RH. Encerrar devolve ao bot; transferir muda a fila mantendo o histórico.</p>";
+    '<p class="note">A ELMA tria e redireciona para a fila do setor neste painel; o responsável assume (a ELMA pausa só nesta conversa) e responde pelo <b>próprio número da ELMA</b> via API/WAHA, assinado com nome e sobrenome — nunca por outro número. No canal RH, responde pelo número do RH. Encerrar devolve ao bot; transferir muda a fila mantendo o histórico.</p>';
 
   $("detailToggleRead").addEventListener("click", function () { toggleRead(c, true); });
   $("transferBtn").addEventListener("click", function () {
@@ -1831,6 +1866,15 @@ function renderAll(keepChat) {
   renderStats();
   renderFilters();
   renderList();
+  if (!selected()) {
+    /* Sem conversas ainda (antes do login/carregamento): nada de quebrar. */
+    $("chatHead").innerHTML = "";
+    $("controlStrip").innerHTML = "";
+    $("messages").innerHTML = "";
+    $("composerZone").innerHTML = "";
+    $("details").innerHTML = "";
+    return;
+  }
   renderChatHead();
   renderStrip();
   renderMessages();
@@ -2050,6 +2094,7 @@ $("simulateBtn").addEventListener("click", function () {
   var s = SIMULATED[simIndex % SIMULATED.length];
   simIndex++;
   var c = conv(s.id);
+  if (!c) { toast("Nenhuma conversa carregada para simular."); return; }
   c.messages.push({ from: "client", text: s.text, time: nowTime() });
   c.preview = s.text;
   c.time = nowTime();
@@ -2083,7 +2128,8 @@ document.addEventListener("keydown", function (e) {
   }
 });
 setInterval(function () {
-  if (selected().status !== "human-me") return;
+  var sel = selected();
+  if (!sel || sel.status !== "human-me") return;
   if (autoReturnSeconds > 0) autoReturnSeconds--;
   var el = $("autoReturn");
   if (el) el.textContent = "volta à ELMA em " + fmtCountdown() + " sem atividade";
@@ -2281,12 +2327,26 @@ fillSignupSectors();
 renderAll(false);
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/js/painel-elma-data.js?v=20261231f"></script>
+<script src="assets/js/painel-elma-data.js?v=20261231g"></script>
 <script>
 if ("serviceWorker" in navigator) {
+  /* Atualização forçada: nunca ficar preso numa versão antiga em cache.
+     Se um service worker novo assumir, recarrega uma vez para usar a
+     versão nova (trava em sessionStorage evita laço de recarregamento). */
+  var tinhaControlador = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener("controllerchange", function () {
+    if (!tinhaControlador) return;
+    try {
+      if (sessionStorage.getItem("painel_sw_recarregou")) return;
+      sessionStorage.setItem("painel_sw_recarregou", "1");
+    } catch (e) {}
+    window.location.reload();
+  });
   window.addEventListener("load", function () {
     setTimeout(function(){var o=document.getElementById("loadingOverlay");if(o&&document.getElementById("loginScreen").classList.contains("open"))o.hidden=true;},4000);
-    navigator.serviceWorker.register("sw.js").catch(function () {});
+    navigator.serviceWorker.register("sw.js", { updateViaCache: "none" })
+      .then(function (reg) { return reg.update(); })
+      .catch(function () {});
   });
 }
 </script>

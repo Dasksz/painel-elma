@@ -287,12 +287,14 @@
       }
     }
   }
-  var renderAdminOriginal = renderAdmin;
-  renderAdmin = function () {
-    renderAdminOriginal();
-    clearTimeout(salvando);
-    salvando = setTimeout(salvarConfig, 800);
-  };
+  if (typeof renderAdmin === "function") {
+    var renderAdminOriginal = renderAdmin;
+    renderAdmin = function () {
+      renderAdminOriginal();
+      clearTimeout(salvando);
+      salvando = setTimeout(salvarConfig, 800);
+    };
+  }
 
   async function sincronizar() {
     esconderErroCarregamento();
