@@ -2,6 +2,15 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
+<script>
+/* Retorno do link de redefinição: guarda a URL completa já no head,
+   antes de qualquer script/histórico mexer nela (o hash traz os tokens). */
+try {
+  if (/type=recovery|error_description=/.test(location.hash || "") || /[?&]code=/.test(location.search || "")) {
+    sessionStorage.setItem("painel_recovery_url", location.href);
+  }
+} catch (e) {}
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" type="image/svg+xml" href="assets/icons/icon.svg">
@@ -1831,11 +1840,11 @@ function renderAll(keepChat) {
 
 /* ---------- Histórico (botão voltar do celular) ---------- */
 var navStack = [], navSuppressPop = false;
-try { history.replaceState({ painel: "home" }, ""); } catch (e) {}
+try { history.replaceState({ painel: "home" }, "", location.pathname + location.search + location.hash); } catch (e) {}
 function navPush(layer) {
   if (navStack[navStack.length - 1] === layer) return;
   navStack.push(layer);
-  try { history.pushState({ painel: layer }, ""); } catch (e) {}
+  try { history.pushState({ painel: layer }, "", location.pathname + location.search + location.hash); } catch (e) {}
 }
 function closeLayer(layer) {
   if (layer === "chat") app.classList.remove("chat-open");
@@ -2201,7 +2210,7 @@ $("forgotForm").addEventListener("submit", function(e){
   showLoginView("sent");
 });
 $("forgotSentBack").addEventListener("click", function(){ showLoginView("main"); showLoginTab(false); });
-$("forgotOpenLink").addEventListener("click", function(){
+if ($("forgotOpenLink")) $("forgotOpenLink").addEventListener("click", function(){
   showLoginView("reset");
   $("resetPassword").focus();
 });
@@ -2272,7 +2281,7 @@ fillSignupSectors();
 renderAll(false);
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/js/painel-elma-data.js?v=20261231e"></script>
+<script src="assets/js/painel-elma-data.js?v=20261231f"></script>
 <script>
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", function () {

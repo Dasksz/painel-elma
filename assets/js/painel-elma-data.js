@@ -10,9 +10,12 @@
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
   });
   var carregado = false, salvando = null, progressoAtual = 0, progressoTimer = null, meuEmail = "";
+  var urlRecuperacaoCapturada = "";
+  try { urlRecuperacaoCapturada = sessionStorage.getItem("painel_recovery_url") || ""; } catch (e) {}
   var ehRetornoRecuperacao = /type=recovery/.test(window.location.hash || "") ||
     /[?&]code=/.test(window.location.search || "") ||
-    /error_description=/.test(window.location.hash || "");
+    /error_description=/.test(window.location.hash || "") ||
+    !!urlRecuperacaoCapturada;
   /* Porcentagem por etapas reais: sessão → fila salva → sincronização WAHA → conversas. */
   function setProgresso(alvo, rotulo) {
     var bar = document.getElementById("loadingBar"), pct = document.getElementById("loadingPct"),
@@ -571,6 +574,14 @@
   async function tratarRetornoRecuperacao() {
     var hash = new URLSearchParams((window.location.hash || "").replace(/^#/, ""));
     var query = new URLSearchParams(window.location.search || "");
+    if (!hash.get("type") && !query.get("code") && !hash.get("error_description") && urlRecuperacaoCapturada) {
+      try {
+        var capturada = new URL(urlRecuperacaoCapturada);
+        hash = new URLSearchParams((capturada.hash || "").replace(/^#/, ""));
+        query = new URLSearchParams(capturada.search || "");
+      } catch (e) {}
+    }
+    try { sessionStorage.removeItem("painel_recovery_url"); } catch (e) {}
     var tipo = hash.get("type") || query.get("type");
     var erro = hash.get("error_description") || query.get("error_description");
     if (erro) {
@@ -595,6 +606,7 @@
       }
       if (r.error || !r.data.session) throw (r.error || new Error("sem sessão de recuperação"));
       var ov2 = document.getElementById("loadingOverlay"); if (ov2) ov2.hidden = true;
+      history.replaceState(null, "", window.location.pathname);
       document.getElementById("loginScreen").classList.add("open");
       showLoginView("reset");
       setTimeout(function () { document.getElementById("resetPassword").focus(); }, 50);
