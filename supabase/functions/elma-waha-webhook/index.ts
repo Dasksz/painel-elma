@@ -137,10 +137,13 @@ Deno.serve(async (req) => {
         ? atual.nome : formatarFone(chatId.split("@")[0]);
       const horaFmt = new Date(enviadaEm).toLocaleTimeString("pt-BR",
         { hour: "2-digit", minute: "2-digit", timeZone: "America/Bahia" });
+      // Título curto com horário primeiro: não trunca na tela de bloqueio.
+      const nomeCurto = /^[+\d\s()-]+$/.test(nome) ? nome
+        : nome.trim().split(/\s+/)[0].toLowerCase().replace(/^./, (c) => c.toUpperCase());
       push = await enviarPush(supabase, {
         canal, msgId, setor, assumidoEmail: atual?.assumido_email ?? null,
-        titulo: `Nova mensagem · ${nome} · ${horaFmt}`,
-        corpo: (texto || (p.hasMedia ? "[mídia]" : "")).slice(0, 140),
+        titulo: `${horaFmt} · ${nomeCurto}`,
+        corpo: ((texto || (p.hasMedia ? "[mídia]" : "")).slice(0, 120) + " · " + horaFmt),
         url: `./?conv=${encodeURIComponent(canal + "|" + chatId)}`,
         tag: "msg-" + canal + "|" + chatId,
         timestamp: new Date(enviadaEm).getTime(),

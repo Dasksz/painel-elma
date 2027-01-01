@@ -403,8 +403,11 @@
       var inedita = ultimaCliente && ultimaCliente.msgId && !avisadas[ultimaCliente.msgId];
       if(inedita && (virouAguardando || novaMsg)){
         avisadas[ultimaCliente.msgId]=Date.now(); mudouAvisadas=true;
-        if(virouAguardando) avisar("Aguardando humano · "+c.name, (c.preview||"Nova triagem na fila")+" ("+(c.canal==="rh"?"número do RH":c.sector)+")", "aguardando-"+c.id);
-        else avisar("Nova mensagem · "+c.name, ultimaCliente.text||"[mídia]", "msg-"+c.id);
+        var nomeCurto=/^[+\d\s()-]+$/.test(c.name||"") ? c.name
+          : String(c.name||"").trim().split(/\s+/)[0].toLowerCase().replace(/^./,function(ch){return ch.toUpperCase();});
+        var tituloNotif=(ultimaCliente.time||"")+" · "+nomeCurto;
+        if(virouAguardando) avisar(tituloNotif, (c.preview||"Nova triagem na fila")+" ("+(c.canal==="rh"?"número do RH":c.sector)+")", "aguardando-"+c.id);
+        else avisar(tituloNotif, (ultimaCliente.text||"[mídia]")+" · "+(ultimaCliente.time||""), "msg-"+c.id);
       }
     });
     notifBase=atual;
@@ -587,6 +590,34 @@
   });
 
   /* Login real (mesmo e-mail/senha já cadastrados no Evolution). */
+
+  /* Etapa 5: só entra quem foi aprovado (elma_usuarios ativo).
+     Conta do Evolution sem aprovação não vê conversa (RLS) e cai
+     na tela de espera. */
+  async function temAcessoPainel(email) {
+    var { data } = await client.from("elma_usuarios").select("email,ativo")
+      .ilike("email", email).eq("ativo", true).maybeSingle();
+    return !!data;
+  }
+  async function barrarSemAcesso() {
+    var ov = document.getElementById("loadingOverlay"); if (ov) ov.hidden = true;
+    progressoAtual = 0;
+    await client.auth.signOut().catch(function () {});
+    meuEmail = "";
+    document.getElementById("loginScreen").classList.add("open");
+    showLoginView("waiting");
+  }
+  /* Aprovar/recusar cadastro (só administrador, no servidor). */
+  window.painelAcesso = async function (body) {
+    var r = await comTimeout(client.functions.invoke("elma-painel-acesso", { body: body }), 30000, "acesso");
+    if (r.error) {
+      var detalhe = "";
+      try { detalhe = (await r.error.context.json()).error || ""; } catch (e) {}
+      throw new Error(detalhe || "Não consegui concluir agora.");
+    }
+    return r.data;
+  };
+
   document.getElementById("loginForm").addEventListener("submit", async function (e) {
     e.preventDefault(); e.stopImmediatePropagation();
     var email = document.getElementById("loginEmail").value.trim().toLowerCase();
@@ -610,6 +641,7 @@
       toast(msg); return;
     }
     meuEmail = email;
+    if (!(await temAcessoPainel(email))) { await barrarSemAcesso(); return; }
     document.getElementById("loginScreen").classList.remove("open");
     checarPermissoes(); garantirPush();
     await sincronizar();
@@ -618,6 +650,16 @@
   document.getElementById("signupForm").addEventListener("submit", async function (e) {
     e.preventDefault(); e.stopImmediatePropagation();
     var email = document.getElementById("signupEmail").value.trim().toLowerCase();
+    /* Etapa 5: a conta de login nasce aqui, com a senha da pessoa.
+       Sem aprovação do administrador ela não vê nenhuma conversa. */
+    var senha = document.getElementById("signupPassword").value;
+    var confirma = document.getElementById("signupPasswordConfirm").value;
+    if (senha !== confirma) { toast("As senhas não conferem. Confira e tente de novo."); return; }
+    var cadastro = await client.auth.signUp({ email: email, password: senha });
+    if (cadastro.error && !/already registered|already exists/i.test(cadastro.error.message || "")) {
+      toast("Não consegui criar seu login agora (" + cadastro.error.message + ").");
+      return;
+    }
     var { error } = await client.from("elma_cadastros").insert({
       primeiro_nome: document.getElementById("signupFirstName").value.trim(),
       sobrenome: document.getElementById("signupLastName").value.trim(),
@@ -626,6 +668,7 @@
       origem: signupOrigin(),
     });
     if (error) { toast("Não consegui registrar a solicitação agora."); return; }
+    await client.auth.signOut().catch(function () {});
     showLoginView("waiting");
   }, true);
 
@@ -743,6 +786,7 @@
     if (!r) return;
     if (!r.data.session) { var ov2 = document.getElementById("loadingOverlay"); if (ov2) ov2.hidden = true; return; }
     meuEmail = (r.data.session.user.email || "").toLowerCase();
+    if (!(await temAcessoPainel(meuEmail))) { await barrarSemAcesso(); return; }
     document.getElementById("loginScreen").classList.remove("open");
     checarPermissoes(); garantirPush();
     await sincronizar();
