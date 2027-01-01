@@ -922,6 +922,11 @@ body.single-tab .bottom-nav,body.single-tab .view-switch{display:none!important}
   .bottom-nav button[aria-pressed="true"]{background:var(--green-soft);color:var(--ink)}
   .bottom-nav .bn-badge{position:absolute;top:3px;right:calc(50% - 20px);background:var(--amber);color:#1a1205;
     border-radius:999px;font-size:10px;font-weight:800;padding:0 6px;line-height:16px}
+  /* Conversa aberta: sem navegação RH/ELMA embaixo e sem o respiro
+     reservado para ela; o composer encosta no fim da tela. */
+  body.chat-open,body:has(.app.chat-open){padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))}
+  body.chat-open .bottom-nav,body:has(.app.chat-open) .bottom-nav{display:none}
+  body.chat-open .composer-zone,body:has(.app.chat-open) .composer-zone{margin-bottom:0}
 }
 </style>
 </head>
@@ -2759,7 +2764,7 @@ function navPush(layer) {
   try { history.pushState({ painel: layer }, "", location.pathname + location.search + location.hash); } catch (e) {}
 }
 function closeLayer(layer) {
-  if (layer === "chat") app.classList.remove("chat-open");
+  if (layer === "chat") { app.classList.remove("chat-open"); document.body.classList.remove("chat-open"); }
   else if (layer === "ctx") hideCtxMenu();
   else if (layer === "msgctx") hideMsgMenu();
   else if (layer === "settings") closeSettingsMenu();
@@ -2904,6 +2909,7 @@ function openConversation(id) {
   if (window.painelLimparNotificacaoConversa) window.painelLimparNotificacaoConversa(id);
   if (!app.classList.contains("chat-open")) navPush("chat");
   app.classList.add("chat-open");
+  document.body.classList.add("chat-open");
   $("details").classList.remove("open");
   renderAll(true);
 }
