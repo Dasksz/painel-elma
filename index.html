@@ -1603,7 +1603,10 @@ function renderChatHead() {
       '<button type="button" class="icon-btn" id="detailsBtn" aria-label="Detalhes do chamado">' + icon("info", 20) + "</button>" +
     "</div>";
 
-  $("backBtn").addEventListener("click", function () { navClose("chat"); });
+  $("backBtn").addEventListener("click", function () {
+    if (fwdSelecting) { stopForwardSelect(); return; }
+    navClose("chat");
+  });
   $("toggleReadBtn").addEventListener("click", function () { toggleRead(c, true); });
   $("detailsBtn").addEventListener("click", function () { if ($("details").classList.contains("open")) navClose("details"); else { $("details").classList.add("open"); navPush("details"); } });
   var take = $("takeBtn"); if (take) take.addEventListener("click", takeOver);
@@ -1740,20 +1743,34 @@ function fwdAncoraSelecionada(idx) {
   setTimeout(ancora, 60);
 }
 function startForwardSelect(preIdx) {
+  /* O botão de encaminhar chama sem índice (o clique passa o evento):
+     só índice numérico pré-seleciona mensagem. */
+  var pre = (typeof preIdx === "number" || typeof preIdx === "string") &&
+    preIdx !== "" && !isNaN(Number(preIdx)) ? Number(preIdx) : null;
+  var jaSelecionando = fwdSelecting;
   fwdSelecting = true; fwdSelected = {};
-  if (preIdx !== undefined && preIdx !== null) fwdSelected[preIdx] = true;
+  if (pre !== null) fwdSelected[pre] = true;
   document.body.classList.add("fwd-selecting");
   $("fwdBar").classList.add("open");
-  if (preIdx !== undefined && preIdx !== null &&
-      Number(preIdx) < fwdMsgsOrdenadas().length - 1) mensagensGrudadoFim = false;
+  /* Seleção é uma camada como as outras: voltar do celular e ESC
+     cancelam a seleção antes de fechar a conversa. */
+  if (!jaSelecionando) navPush("fwdselect");
+  if (pre !== null && pre < fwdMsgsOrdenadas().length - 1) mensagensGrudadoFim = false;
   renderMessages(); fwdAtualizaBarra();
-  if (preIdx !== undefined && preIdx !== null) fwdAncoraSelecionada(preIdx);
+  if (pre !== null) fwdAncoraSelecionada(pre);
   toast("Toque nas mensagens para selecionar");
 }
 function stopForwardSelect() {
+  if (!fwdSelecting) return;
   fwdSelecting = false; fwdSelected = {};
   document.body.classList.remove("fwd-selecting");
   $("fwdBar").classList.remove("open");
+  /* Tira a camada da pilha sem fechar de novo (a entrada no histórico
+     vira obsoleta e o popstate pula ela, igual às outras camadas). */
+  if (typeof navStack !== "undefined") {
+    var i = navStack.lastIndexOf("fwdselect");
+    if (i >= 0) navStack.splice(i, 1);
+  }
   renderMessages();
 }
 function fwdTexto() {
@@ -2634,6 +2651,7 @@ function closeLayer(layer) {
   else if (layer === "overlay") $("overlay").classList.remove("open");
   else if (layer === "details") $("details").classList.remove("open");
   else if (layer === "fwd") $("fwdOverlay").classList.remove("open");
+  else if (layer === "fwdselect") stopForwardSelect();
   else if (layer === "attach") $("attachOverlay").classList.remove("open");
 }
 function navClose(layer) {
@@ -2651,6 +2669,7 @@ function layerOpen(layer) {
   if (layer === "overlay") return $("overlay").classList.contains("open");
   if (layer === "details") return $("details").classList.contains("open");
   if (layer === "fwd") return $("fwdOverlay").classList.contains("open");
+  if (layer === "fwdselect") return fwdSelecting;
   if (layer === "attach") return $("attachOverlay").classList.contains("open");
   return false;
 }
@@ -2661,6 +2680,20 @@ window.addEventListener("popstate", function () {
   /* entrada obsoleta (camada já fechada na tela): pula para a anterior */
   if (navStack.length) { try { history.back(); } catch (e) {} }
 });
+/* ESC no PC faz o mesmo que o voltar do celular, em qualquer camada:
+   fecha só a camada de cima (seleção, menu, modal, configurações,
+   detalhes, conversa), na mesma ordem, pulando entradas obsoletas. */
+function navVoltar() {
+  if (fwdSelecting && navStack.indexOf("fwdselect") === -1 && !layerOpen("fwd")) {
+    stopForwardSelect(); return true;
+  }
+  while (navStack.length) {
+    var layer = navStack[navStack.length - 1];
+    if (layerOpen(layer)) { navClose(layer); return true; }
+    navStack.pop(); /* obsoleta: já fechada na tela, não gasta o ESC */
+  }
+  return false;
+}
 
 /* ---------- Menu da conversa (pressionar e segurar / botão direito) ---------- */
 var ctxConv = null;
@@ -2745,6 +2778,7 @@ function marcarLidaPersistente(c){
   }catch(e){}
 }
 function openConversation(id) {
+  if (fwdSelecting && id !== state.selectedId) stopForwardSelect();
   forcarFimProximaRender = true;
   mensagensGrudadoFim = true;
   state.selectedId = id;
@@ -2981,8 +3015,8 @@ $("overlay").addEventListener("click", function (e) {
   if (e.target === $("overlay")) navClose("overlay");
 });
 document.addEventListener("keydown", function (e) {
-  if (e.key === "Escape" && navStack.length) {
-    navClose(navStack[navStack.length - 1]);
+  if (e.key === "Escape" || e.key === "Esc") {
+    if (navVoltar()) e.preventDefault();
   }
 });
 setInterval(function () {
