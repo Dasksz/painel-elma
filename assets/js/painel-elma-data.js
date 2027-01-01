@@ -172,7 +172,7 @@
         owner: c.assumido_por || c.responsavel,
         unread: c.nao_lidas || 0, ultimaEm: c.ultima_em || "", time: hora(c.ultima_em),
         preview: String(c.ultima_mensagem||"").replace(/[*_~]/g,""), messages: porChat[(c.canal || "elma") + "|" + c.chat_id] || [],
-        events: [{ text: c.canal === "rh" ? "Conversa do número do RH" : (c.status === "waiting" ? "Aguardando humano" : "Com a ELMA"),
+        events: [{ text: c.canal === "rh" ? "Conversa do número do RH" : (c.status === "waiting" ? "Aguardando humano" : c.status === "unanswered" ? "Sem resposta" : "Com a ELMA"),
                    time: hora(c.ultima_em), kind: c.status === "waiting" ? "hot" : "" }] };
     });
     /* Lida no aparelho continua lida após sincronizar (o banco não

@@ -213,6 +213,16 @@ async function sincronizarCanal(
   const { data: cfgRetorno } = await supabase.from("elma_config")
     .select("valor").eq("chave", "retorno_automatico_minutos").maybeSingle();
   const retornoMin = Number(cfgRetorno?.valor ?? 15) || 15;
+  // "Aguardando humano" só com transferência confirmada na ELMA
+  // (sessão rb_handoff_waiting). Última mensagem do cliente sem
+  // transferência é 'unanswered' (sem resposta), não fila humana.
+  const handoffs = new Map<string, string>();
+  if (canal.nome === "elma") {
+    const { data: hs } = await supabase.rpc("elma_handoffs_aguardando");
+    for (const h of hs ?? []) handoffs.set(String(h.chat_id), String(h.team ?? ""));
+  }
+  const setorDoTeam = (team: string) =>
+    ({ COMERCIAL: "Comercial", LOGISTICA: "Logística", FINANCEIRO: "Financeiro", RH: "RH" } as Record<string,string>)[team] ?? null;
 
   let sincronizados = 0;
   const linhasAlteradas: Record<string, unknown>[] = [];
@@ -226,7 +236,9 @@ async function sincronizarCanal(
     if (!chatId || chatId.endsWith("@g.us") || chatId.endsWith("@lid") ||
         chatId === "status@broadcast") continue;
     const last = chat.lastMessage ?? {};
-    const aguardando = last.fromMe === false;
+    const semResposta = last.fromMe === false;
+    const transferido = canal.nome === "elma" && handoffs.has(chatId);
+    const aguardando = canal.nome === "rh" ? semResposta : transferido;
     const atual = assumidos.get(chatId);
     let assumido = atual?.assumido_email ? atual : null;
     if (assumido?.ultima_atividade_humano &&
@@ -249,8 +261,8 @@ async function sincronizarCanal(
       chat_id: chatId,
       nome: nomeDe(chatId) || atual?.nome || "",
       telefone: chatId.split("@")[0],
-      setor: canal.nome === "rh" ? "RH" : setorDe(last.body ?? ""),
-      status: assumido ? "human" : (aguardando ? "waiting" : (canal.nome === "rh" ? "human-other" : "bot")),
+      setor: canal.nome === "rh" ? "RH" : (setorDoTeam(handoffs.get(chatId) ?? "") ?? atual?.setor ?? setorDe(last.body ?? "")),
+      status: assumido ? "human" : (aguardando ? "waiting" : (canal.nome === "rh" ? "human-other" : (semResposta ? "unanswered" : "bot"))),
       responsavel: assumido ? (assumido.assumido_por ?? "Humano") : (aguardando ? "—" : canal.rotulo),
       ultima_mensagem: (last.fromMe ? `${canal.rotulo}: ` : "") +
         (last.body ?? (last.hasMedia ? "[mídia]" : "")),
@@ -259,7 +271,7 @@ async function sincronizarCanal(
     };
     // Só grava quem mudou (antes: 85 upserts por ciclo, um a um).
     const mudou = !atual || atual.ultima_em !== linha.ultima_em ||
-      atual.status !== linha.status || atual.ultima_mensagem !== linha.ultima_mensagem ||
+      atual.status !== linha.status || atual.setor !== linha.setor || atual.ultima_mensagem !== linha.ultima_mensagem ||
       (linha.nome && atual.nome !== linha.nome);
     if (mudou && !atual) {
       // Conversa nova: grava o chamado já, senão as mensagens abaixo

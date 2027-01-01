@@ -110,14 +110,23 @@ Deno.serve(async (req) => {
   }
 
   const assumido = !!atual?.assumido_email;
+  // "Aguardando humano" só com transferência confirmada (sessão
+  // rb_handoff_waiting); mensagem do cliente sem transferência é
+  // 'unanswered' (sem resposta). RH: aguardando resposta continua.
+  let transferido = false;
+  if (canal === "elma" && !fromMe) {
+    const { data: hs } = await supabase.rpc("elma_handoffs_aguardando");
+    transferido = (hs ?? []).some((h: any) => String(h.chat_id) === chatId);
+  }
+  const aguardando = canal === "rh" ? !fromMe : transferido;
   // Chamado primeiro: elma_mensagens tem FK (canal, chat_id).
   const { error: e2 } = await supabase.from("elma_chamados").upsert({
     canal, chat_id: chatId,
     nome: atual?.nome ?? "",
     telefone: chatId.split("@")[0],
     setor,
-    status: assumido ? "human" : (!fromMe ? "waiting" : (canal === "rh" ? "human-other" : "bot")),
-    responsavel: assumido ? (atual?.assumido_por ?? "Humano") : (!fromMe ? "—" : rotulo),
+    status: assumido ? "human" : (aguardando ? "waiting" : (canal === "rh" ? "human-other" : (!fromMe ? "unanswered" : "bot"))),
+    responsavel: assumido ? (atual?.assumido_por ?? "Humano") : (aguardando ? "—" : rotulo),
     nao_lidas: fromMe ? 0 : (atual?.nao_lidas ?? 0) + 1,
     ultima_mensagem: (fromMe ? `${rotulo}: ` : "") + (texto || (p.hasMedia ? "[mídia]" : "")),
     ultima_em: enviadaEm,

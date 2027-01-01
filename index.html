@@ -224,6 +224,7 @@ svg{flex:none}
 .conv-meta{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px;align-items:center}
 .pill{font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;display:inline-flex;gap:5px;align-items:center}
 .pill.waiting{background:var(--amber-bg);color:var(--amber)}
+.pill.unanswered{background:var(--grey-bg);color:var(--muted)}
 .pill.bot{background:var(--blue-bg);color:var(--blue)}
 .pill.human{background:var(--violet-bg);color:var(--violet)}
 .pill.closed{background:var(--grey-bg);color:var(--muted)}
@@ -272,6 +273,7 @@ svg{flex:none}
 }
 .control-strip.bot{background:var(--blue-bg);color:var(--blue)}
 .control-strip.waiting{background:var(--amber-bg);color:var(--amber)}
+.control-strip.unanswered{background:var(--grey-bg);color:var(--muted)}
 .control-strip.human{background:var(--violet-bg);color:var(--violet)}
 .control-strip.closed{background:var(--grey-bg);color:var(--muted)}
 .control-strip .spacer{flex:1}
@@ -1148,6 +1150,7 @@ body.single-tab .bottom-nav,body.single-tab .view-switch{display:none!important}
 /* Dados de exemplo do protótipo — nenhum cliente real, nenhum envio real. */
 var STATUS = {
   waiting: { label: "Aguardando humano", cls: "waiting" },
+  unanswered: { label: "Sem resposta", cls: "unanswered" },
   bot:     { label: "ELMA atendendo",    cls: "bot" },
   "human-me":    { label: "Você assumiu", cls: "human" },
   "human-other": { label: "Humano atendendo", cls: "human" },
@@ -1197,6 +1200,7 @@ var FILTERS = [
   { key: "all",     label: "Todas" },
   { key: "unread",  label: "Não lidas" },
   { key: "waiting", label: "Aguardando humano" },
+  { key: "unanswered", label: "Sem resposta" },
   { key: "mine",    label: "Comigo" },
   { key: "bot",     label: "Com a ELMA" },
   { key: "closed",  label: "Encerradas" },
@@ -1275,6 +1279,7 @@ function matchesFilter(c, key) {
   if (isHidden(c)) return false;
   if (key === "unread") return c.unread > 0;
   if (key === "waiting") return c.status === "waiting";
+  if (key === "unanswered") return c.status === "unanswered";
   if (key === "mine") return c.status === "human-me";
   if (key === "bot") return c.status === "bot";
   if (key === "closed") return c.status === "closed";
@@ -1308,7 +1313,7 @@ function renderStats() {
 function renderFilters() {
   var isRh = state.view === "rh";
   $("filters").innerHTML = FILTERS.filter(function (f) {
-    return !(isRh && f.key === "bot"); /* RH não tem ELMA atendendo */
+    return !(isRh && (f.key === "bot" || f.key === "unanswered")); /* RH: sem resposta já é aguardando resposta */
   }).map(function (f) {
     var label = isRh && f.key === "waiting" ? "Aguardando resposta" : f.label;
     var n = scopedConversations().filter(function (c) { return matchesFilter(c, f.key); }).length;
@@ -1418,7 +1423,7 @@ function renderChatHead() {
   var c = selected();
   var unread = c.unread > 0;
   var mainAction = "";
-  if (c.status === "waiting" || c.status === "bot" || (c.canal === "rh" && c.status === "human-other")) {
+  if (c.status === "waiting" || c.status === "unanswered" || c.status === "bot" || (c.canal === "rh" && c.status === "human-other")) {
     mainAction = '<button type="button" class="btn take" id="takeBtn">' + icon("hand") +
       '<span class="btn-label">Assumir conversa</span></button>';
   } else if (c.status === "human-me") {
@@ -1461,6 +1466,9 @@ function renderStrip() {
   if (c.status === "bot") {
     html = icon("bot") + "<span>A ELMA está atendendo esta conversa automaticamente.</span>" +
       '<span class="spacer"></span><span>Assuma para responder como humano.</span>';
+  } else if (c.status === "unanswered") {
+    html = icon("clock") + "<span>Mensagem sem resposta — sem transferência para humano.</span>" +
+      '<span class="spacer"></span><span>Assuma para responder.</span>';
   } else if (c.status === "waiting") {
     html = icon("clock") + "<span>Cliente aguardando atendimento humano.</span>" +
       '<span class="spacer"></span><span>Assuma para responder.</span>';
@@ -1578,11 +1586,13 @@ function renderComposer() {
         input.dispatchEvent(new Event("input"));
       });
     });
-  } else if (c.status === "waiting" || c.status === "bot") {
+  } else if (c.status === "waiting" || c.status === "unanswered" || c.status === "bot") {
     zone.innerHTML =
       '<div class="locked-box">' + icon(c.status === "waiting" ? "clock" : "bot", 22) +
       "<p>" + (c.status === "waiting"
         ? "<b>Fila de " + esc(c.sector) + ".</b> Assuma para responder pelo número da ELMA. Ela pausa aqui."
+        : c.status === "unanswered"
+        ? "<b>Sem resposta.</b> Não houve transferência; assuma para responder pelo número da ELMA."
         : "<b>ELMA atendendo.</b> Assuma para responder; ela pausa aqui.") +
       '</p><button type="button" class="btn take" id="takeBtn2">' + icon("hand") + "Assumir e responder</button></div>";
     $("takeBtn2").addEventListener("click", takeOver);
