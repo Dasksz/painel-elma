@@ -294,7 +294,7 @@
     var aguardando=conversations.filter(function(c){return c.status==="waiting";}).length;
     var naoLidas=conversations.reduce(function(a,c){return a+(c.unread||0);},0);
     var n=aguardando+naoLidas;
-    document.title=(n? "("+n+") ":"")+"ELMA · Atendimento";
+    document.title=(n? "("+n+") ":"")+"ELMA";
     if(navigator.setAppBadge){ if(n) navigator.setAppBadge(n).catch(function(){}); else if(navigator.clearAppBadge) navigator.clearAppBadge().catch(function(){}); }
   }
   function avisar(titulo, corpo, tag){
@@ -355,10 +355,10 @@
     try{ if(sessionStorage.getItem("painel_perm_depois")==="1") return; }catch(e){}
     var itens=[];
     if(!("Notification" in window)) itens.push({t:"Notificações não suportadas",d:"Este navegador não mostra avisos. Use o app instalado no celular."});
-    else if(Notification.permission==="denied") itens.push({t:"Notificações bloqueadas",d:"Ative em Configurações do aparelho › Aplicativos › ELMA · Atendimento › Notificações (ou no cadeado do site, no navegador)."});
+    else if(Notification.permission==="denied") itens.push({t:"Notificações bloqueadas",d:"Ative em Configurações do aparelho › Aplicativos › ELMA › Notificações (ou no cadeado do site, no navegador)."});
     else if(!notifAtiva()) itens.push({t:"Notificações desativadas",d:"Sem isso você não é avisado de mensagem nova nem de cliente aguardando humano."});
     if(!instalado()) itens.push({t:"App não instalado",d:"Instalado, o painel roda em segundo plano e avisa mesmo fora da tela. Menu do navegador › Instalar app."});
-    else if(localStorage.getItem("painel_bg_ok")!=="1" || !notifAtiva()) itens.push({t:"Funcionamento em segundo plano",d:"Para o Android não pausar os avisos: Configurações › Aplicativos › ELMA · Atendimento › Bateria › Sem restrições. Toque em Ativar agora depois de conferir."});
+    else if(localStorage.getItem("painel_bg_ok")!=="1" || !notifAtiva()) itens.push({t:"Funcionamento em segundo plano",d:"Para o Android não pausar os avisos: Configurações › Aplicativos › ELMA › Bateria › Sem restrições. Toque em Ativar agora depois de conferir."});
     var persistido=true;
     try{ if(navigator.storage && navigator.storage.persisted) persistido=await navigator.storage.persisted(); }catch(e){}
     if(!persistido) itens.push({t:"Armazenamento não garantido",d:"O aparelho pode apagar a sessão e o cache do painel. Ativar agora pede a proteção."});
@@ -385,7 +385,7 @@
     }
     if(instalado()) localStorage.setItem("painel_bg_ok","1");
     if("Notification" in window && Notification.permission==="denied"){
-      if(hint){ hint.hidden=false; hint.textContent="As notificações estão bloqueadas e o painel não consegue liberar daqui: Configurações do aparelho › Aplicativos › ELMA · Atendimento › Notificações › Permitir. Depois volte aqui."; }
+      if(hint){ hint.hidden=false; hint.textContent="As notificações estão bloqueadas e o painel não consegue liberar daqui: Configurações do aparelho › Aplicativos › ELMA › Notificações › Permitir. Depois volte aqui."; }
       return;
     }
     document.getElementById("permOverlay").classList.remove("open");

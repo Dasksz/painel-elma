@@ -1,4 +1,4 @@
-# Painel de Atendimento ELMA
+# ELMA
 
 Chamados do WhatsApp da PRIME. Etapas 1 e 2: configurações salvando no Supabase EVOLUÇÃO ANUAL e fila real do WAHA somente leitura (responder pelo painel é a etapa 3).
 
