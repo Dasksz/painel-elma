@@ -86,7 +86,11 @@ svg{flex:none}
   color:#fff;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;
   padding:5px 9px;border-radius:999px;white-space:nowrap;
 }
-.settings-wrap{position:relative;flex:none;margin-left:auto}
+.header-profile{margin-left:auto;display:flex;align-items:center;gap:7px;flex:none;min-width:0}
+.header-profile .profile-avatar{width:30px;height:30px;border-radius:50%;flex:none;display:grid;place-items:center;
+  background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.4);color:#fff;font-size:11px;font-weight:800;letter-spacing:.02em}
+.header-profile .profile-name{font-size:11.5px;font-weight:700;color:#eaf2fb;white-space:nowrap;max-width:92px;overflow:hidden;text-overflow:ellipsis}
+.settings-wrap{position:relative;flex:none;margin-left:0}
 .settings-btn{
   display:inline-flex;align-items:center;gap:7px;background:rgba(255,255,255,.14);
   border:1px solid rgba(255,255,255,.35);color:#fff;font-size:12.5px;font-weight:700;
@@ -695,6 +699,9 @@ svg{flex:none}
   .conv-side .icon-btn svg{width:15px;height:15px}
   .empty-list{padding:26px 18px}
 
+  .header-profile{gap:5px}
+  .header-profile .profile-avatar{width:26px;height:26px;font-size:10px}
+  .header-profile .profile-name{font-size:10.5px;max-width:64px}
   .settings-btn{padding:5px 7px;min-height:30px}
   .settings-btn svg{width:16px;height:16px}
   .settings-item{padding:8px 10px;font-size:13px}
@@ -826,6 +833,10 @@ svg{flex:none}
           <h1>ELMA</h1>
         </div>
         
+        <div class="header-profile" id="headerProfile" title="Daniel César">
+          <span class="profile-avatar" id="profileAvatar" aria-hidden="true">DC</span>
+          <span class="profile-name" id="profileName">Daniel</span>
+        </div>
         <div class="settings-wrap">
           <button class="settings-btn" id="settingsBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="settingsMenu" title="Configurações: cadastros, setores e sair do sistema">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
@@ -833,7 +844,7 @@ svg{flex:none}
             <span class="pending-badge" id="settingsPendingBadge" hidden></span>
           </button>
           <div class="settings-menu" id="settingsMenu" role="menu" aria-label="Configurações">
-            <div class="settings-menu-head"><b>Configurações</b><span>Daniel · RH · Administrador</span></div>
+            <div class="settings-menu-head"><b>Configurações</b><span id="settingsUserLine">Daniel · RH · Administrador</span></div>
             <button class="settings-item" type="button" role="menuitem" data-settings-tab="users">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
               <span>Cadastros / Usuários<small>Aprovar solicitações e direcionar o setor</small></span>
@@ -2407,7 +2418,7 @@ fillSignupSectors();
 renderAll(false);
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/js/painel-elma-data.js?v=20261231p"></script>
+<script src="assets/js/painel-elma-data.js?v=20261231q"></script>
 <script>
 if ("serviceWorker" in navigator) {
   /* Atualização forçada: nunca ficar preso numa versão antiga em cache.

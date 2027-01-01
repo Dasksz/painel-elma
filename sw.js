@@ -1,6 +1,6 @@
-const CACHE = "painel-elma-v27";
+const CACHE = "painel-elma-v28";
 const CORE = ["./", "./index.html", "./manifest.webmanifest",
-  "./assets/js/painel-elma-data.js?v=20261231p",
+  "./assets/js/painel-elma-data.js?v=20261231q",
   "./assets/icons/icon.svg"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE)

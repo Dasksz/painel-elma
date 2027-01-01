@@ -87,6 +87,22 @@
     else { state.view = "elma"; state.sector = "all"; }
   }
 
+
+  function atualizarPerfilCabecalho() {
+    var eu = (typeof TEAM !== "undefined" ? TEAM : []).find(function (u) {
+      return (u.email || "").toLowerCase() === meuEmail;
+    });
+    if (!eu) return;
+    var nome = eu.firstName || (eu.name || "").split(" ")[0] || "";
+    var iniciais = ((eu.firstName || "").charAt(0) + (eu.lastName || "").charAt(0)).toUpperCase() || nome.charAt(0).toUpperCase();
+    var av = document.getElementById("profileAvatar"), nm = document.getElementById("profileName"),
+        hp = document.getElementById("headerProfile"), line = document.getElementById("settingsUserLine");
+    if (av && iniciais) av.textContent = iniciais;
+    if (nm && nome) nm.textContent = nome;
+    if (hp && eu.name) hp.title = eu.name;
+    if (line) line.textContent = [nome, (eu.sectors || []).join(", "), eu.role].filter(Boolean).join(" · ");
+  }
+
   async function carregar(leve) {
     /* Leve (ciclo rápido): só chamados + mensagens recentes.
        Completo (abertura): configurações, usuários e cadastros também. */
@@ -112,6 +128,7 @@
         whatsapp: u.whatsapp, sectors: u.setores || [], role: u.papel,
         active: u.ativo, origin: u.origem };
     });
+    atualizarPerfilCabecalho();
     if (cadastros.data) pendingUsers = cadastros.data.map(function (c) {
       return { id: c.id, firstName: c.primeiro_nome, lastName: c.sobrenome,
         name: c.primeiro_nome + " " + c.sobrenome, email: c.email,
@@ -394,10 +411,10 @@
   document.addEventListener("visibilitychange",function(){
     if(document.visibilityState==="visible" && meuEmail){ checarPermissoes(); cicloRapido(); }
   });
-  /* Atualização periódica com painel aberto: fila a cada 60s e WAHA a cada 3 min. */
-  /* Ciclo rápido: sincronização incremental do WAHA + fila leve a cada
-     20s (antes: WAHA a cada 3 min — mensagem nova demorava minutos).
-     Realtime do banco avisa na hora quando a sincronização grava algo. */
+  /* Aviso instantâneo: WAHA chama a Edge Function elma-waha-webhook a
+     cada mensagem, ela grava no banco e o Realtime avisa o painel.
+     A sincronização periódica vira só rede de segurança (3 min),
+     para cobrir webhook perdido — sem ficar consultando. */
   async function cicloRapido(){
     if(!meuEmail || atualizando) return;
     var campo=document.getElementById("composerInput");
@@ -408,7 +425,7 @@
       await carregar(true);
     }catch(e){} finally{ atualizando=false; }
   }
-  setInterval(cicloRapido,20000);
+  setInterval(cicloRapido,180000);
   var realtimeTimer=null;
   try{
     client.channel("painel-elma-fila")
