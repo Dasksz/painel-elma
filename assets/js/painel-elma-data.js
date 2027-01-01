@@ -340,7 +340,7 @@
     var permissao = Notification.permission==="granted" ? "granted" : await Notification.requestPermission();
     if(permissao!=="granted"){ atualizarStatusNotif(); toast("Permissão de notificação não concedida."); return; }
     localStorage.setItem("painel_notif","1"); atualizarStatusNotif(); somAviso();
-    toast("Notificações ativadas. Com o app totalmente fechado o aviso não chega — deixe aberto ou em segundo plano.");
+    toast("Notificações ativadas.");
   });
   atualizarStatusNotif();
   /* ---------- Checagem de permissões ao abrir/logar ----------

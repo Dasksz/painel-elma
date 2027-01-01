@@ -783,6 +783,9 @@ svg{flex:none}
 .bottom-nav{display:none}
 @media (max-width:760px){
   .view-switch{display:none}
+  .composer-zone{margin-bottom:calc(72px + env(safe-area-inset-bottom,0px))}
+  .locked-box{flex-wrap:nowrap;align-items:center}
+  .locked-box p{font-size:12.5px;line-height:1.35}
   body{padding-bottom:calc(64px + env(safe-area-inset-bottom,0px))}
   .bottom-nav{display:flex;position:fixed;left:10px;right:10px;bottom:calc(8px + env(safe-area-inset-bottom,0px));z-index:60;
     background:color-mix(in srgb,var(--panel) 92%,transparent);backdrop-filter:blur(14px);
@@ -1484,7 +1487,7 @@ function renderComposer() {
   var zone = $("composerZone");
   if (c.canal === "rh" && c.status !== "human-me") {
     zone.innerHTML = '<div class="locked-box">' + icon("phone", 22) +
-      "<p><b>Conversa do número do RH.</b> Assuma para responder pelo painel — a resposta sai pelo <b>próprio número do RH</b>, assinada com seu nome.</p>" +
+      "<p><b>Número do RH.</b> Assuma para responder assinado.</p>" +
       '<button type="button" class="btn take" id="takeBtn2">' + icon("hand") + "Assumir e responder</button></div>";
     $("takeBtn2").addEventListener("click", takeOver);
     return;
@@ -1525,14 +1528,14 @@ function renderComposer() {
     zone.innerHTML =
       '<div class="locked-box">' + icon(c.status === "waiting" ? "clock" : "bot", 22) +
       "<p>" + (c.status === "waiting"
-        ? "<b>Triagem redirecionada para a fila de " + esc(c.sector) + ".</b> Assuma para responder pelo <b>próprio número da ELMA</b>, via painel — sem usar outro número. A ELMA fica pausada neste chamado enquanto você atende."
-        : "<b>A ELMA está atendendo e triando.</b> Se ela redirecionar, a conversa cai na fila do setor aqui no painel. Para entrar agora, assuma: o bot pausa só neste chamado e você responde pelo mesmo número da ELMA.") +
+        ? "<b>Fila de " + esc(c.sector) + ".</b> Assuma para responder pelo número da ELMA. Ela pausa aqui."
+        : "<b>ELMA atendendo.</b> Assuma para responder; ela pausa aqui.") +
       '</p><button type="button" class="btn take" id="takeBtn2">' + icon("hand") + "Assumir e responder</button></div>";
     $("takeBtn2").addEventListener("click", takeOver);
   } else if (c.status === "human-other") {
     zone.innerHTML =
       '<div class="locked-box">' + icon("hand", 22) +
-      "<p><b>" + esc(c.owner) + " está atendendo.</b> Você acompanha em tempo real, mas só quem assumiu responde — assim o cliente não recebe mensagens cruzadas.</p></div>";
+      "<p><b>" + esc(c.owner) + " está atendendo.</b> Só quem assumiu responde.</p></div>";
   } else {
     zone.innerHTML =
       '<div class="locked-box">' + icon("check", 22) +
@@ -1543,7 +1546,7 @@ function renderComposer() {
       c.messages.push({ from: "system", text: "Conversa reaberta · ELMA retomou o atendimento", time: nowTime() });
       c.events.unshift({ text: "Conversa reaberta", time: nowTime(), kind: "" });
       renderAll(true);
-      toast("Conversa reaberta — a ELMA voltou a atender.");
+      toast("Conversa reaberta.");
     });
   }
 }
@@ -1896,14 +1899,14 @@ function wireAdmin(){
     e.preventDefault();
     QUICK.push($("newQuick").value.trim());
     renderAdmin(); renderComposer();
-    toast("Resposta rápida adicionada aos atalhos de quem atende.");
+    toast("Resposta rápida adicionada.");
   });
   var closingForm = $("closingForm");
   if (closingForm) closingForm.addEventListener("submit", function(e){
     e.preventDefault();
     closingMessage = $("closingText").value.trim();
     $("closingPreview").textContent = closingMessage;
-    toast("Mensagem de encerramento salva — é ela que o cliente recebe ao devolver à ELMA.");
+    toast("Mensagem de encerramento salva.");
   });
   var returnForm = $("returnForm");
   if (returnForm) returnForm.addEventListener("submit", function(e){
@@ -2095,7 +2098,7 @@ function toggleRead(c, fromChat) {
 
 async function takeOver() {
   var c = selected();
-  if (!window.painelAcao) { toast("Painel ainda carregando; tente de novo em instantes."); return; }
+  if (!window.painelAcao) { toast("Carregando… tente de novo."); return; }
   try {
     await window.painelAcao("take", c);
   } catch (e) { toast(e.message); return; }
@@ -2116,7 +2119,7 @@ async function takeOver() {
 
 async function releaseToBot() {
   var c = selected();
-  if (!window.painelAcao) { toast("Painel ainda carregando; tente de novo em instantes."); return; }
+  if (!window.painelAcao) { toast("Carregando… tente de novo."); return; }
   var r;
   try {
     r = await window.painelAcao("release", c);
@@ -2142,7 +2145,7 @@ async function sendMessage() {
   var input = $("composerInput");
   var text = input.value.trim();
   if (!text) return;
-  if (!window.painelAcao) { toast("Painel ainda carregando; tente de novo em instantes."); return; }
+  if (!window.painelAcao) { toast("Carregando… tente de novo."); return; }
   var btn = $("sendBtn");
   if (btn) btn.disabled = true;
   try {
@@ -2369,7 +2372,7 @@ $("signupForm").addEventListener("submit", function(e){
   e.preventDefault();
   if (!validatePasswordPair("signupPassword","signupPasswordConfirm","signupPasswordFeedback")) {
     $("signupPasswordConfirm").focus();
-    toast("As senhas não coincidem — confira a confirmação antes de enviar.");
+    toast("As senhas não coincidem.");
     return;
   }
   var origin = signupOrigin();
@@ -2414,7 +2417,7 @@ fillSignupSectors();
 renderAll(false);
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/js/painel-elma-data.js?v=20261231m"></script>
+<script src="assets/js/painel-elma-data.js?v=20261231n"></script>
 <script>
 if ("serviceWorker" in navigator) {
   /* Atualização forçada: nunca ficar preso numa versão antiga em cache.
