@@ -184,6 +184,16 @@
       c.messages = c.messages.filter(function (m) { return !(m.msgId && idsRh[m.msgId]); });
       return true;
     });
+    /* Cópia espelhada que voltou numa sincronização rápida: mesmo
+       telefone nos dois canais e nada mais novo na ELMA que no RH. */
+    var rhPorFone = {};
+    conversations.forEach(function(c){ if(c.canal==="rh") rhPorFone[c.phone]=c; });
+    conversations = conversations.filter(function(c){
+      if(c.canal==="rh") return true;
+      var rh = rhPorFone[c.phone];
+      if(!rh) return true;
+      return !!(c.ultimaEm && rh.ultimaEm && c.ultimaEm > rh.ultimaEm);
+    });
     aplicarAbaInicial();
     var visIni = scopedConversations();
     if (visIni.length && !visIni.some(function(c){return c.id===state.selectedId;})) state.selectedId = visIni[0].id;

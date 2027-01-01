@@ -782,6 +782,7 @@ svg{flex:none}
 .search-wrap input{border-radius:999px}
 .bottom-nav{display:none}
 @media (max-width:760px){
+  .view-switch{display:none}
   body{padding-bottom:calc(64px + env(safe-area-inset-bottom,0px))}
   .bottom-nav{display:flex;position:fixed;left:10px;right:10px;bottom:calc(8px + env(safe-area-inset-bottom,0px));z-index:60;
     background:color-mix(in srgb,var(--panel) 92%,transparent);backdrop-filter:blur(14px);
@@ -883,7 +884,7 @@ svg{flex:none}
 
     <div class="view-switch" role="tablist" aria-label="Abas principais do painel">
       <button type="button" role="tab" id="viewRhBtn" aria-pressed="false" aria-selected="false">RH<span class="tab-badge" id="rhTabBadge"></span><small>número do RH · colaboradores</small></button>
-      <button type="button" role="tab" id="viewAllBtn" aria-pressed="true" aria-selected="true">ELMA · Triagens<span class="tab-badge" id="elmaTabBadge"></span><small>todos os atendimentos · admin</small></button>
+      <button type="button" role="tab" id="viewAllBtn" aria-pressed="true" aria-selected="true">ELMA<span class="tab-badge" id="elmaTabBadge"></span><small>todos os atendimentos · admin</small></button>
     </div>
     <p class="view-note" id="viewNote"></p>
     <div class="sector-filters" id="sectorFilters" aria-label="Filtrar por setor"></div>
@@ -1593,7 +1594,7 @@ function renderDetails() {
     c.messages.push({ from: "system", text: "Daniel (administrador) transferiu de " + from + " para " + to, time: nowTime() });
     c.events.unshift({ text: "Transferido de " + from + " para " + to + " por Daniel", time: nowTime(), kind: "hot" });
     if (state.view === "rh" && to !== "RH") {
-      toast("Chamado transferido para a fila de " + to + ". Ele saiu da aba RH e está na aba ELMA · Triagens.");
+      toast("Chamado transferido para a fila de " + to + ". Ele saiu da aba RH e está na aba ELMA.");
       var next = scopedConversations()[0];
       if (next) state.selectedId = next.id;
     } else {
@@ -1746,7 +1747,7 @@ function renderAdmin(){
     }).join("") +
     '<form class="admin-form" id="sectorForm"><label class="full">Novo setor<input id="newSector" required placeholder="Ex.: Pós-venda"></label>' +
     '<div class="full"><button type="submit" class="btn primary">Criar setor</button></div></form>' +
-    '<p class="note">Renomear um setor atualiza os chamados, usuários e regras ligados a ele. Setor novo já aparece como sub-aba na aba ELMA · Triagens e como opção quando você for direcionar um cadastro aprovado.</p>';
+    '<p class="note">Renomear um setor atualiza os chamados, usuários e regras ligados a ele. Setor novo já aparece como sub-aba na aba ELMA e como opção quando você for direcionar um cadastro aprovado.</p>';
   }
   else if (adminTab === "quick") {
     body = "<h3>Respostas rápidas</h3><p style='color:var(--muted);font-size:13px'>Aparecem como atalhos na caixa de resposta de quem assumiu uma conversa.</p>" +
@@ -2191,7 +2192,7 @@ $("simulateBtn").addEventListener("click", function () {
   conversations.splice(conversations.indexOf(c), 1);
   conversations.unshift(c);
   renderAll(true);
-  toast("Nova mensagem de " + c.name + " (" + c.sector + ")" + (state.view === "rh" && c.sector !== "RH" ? " — visível na aba ELMA · Triagens" : "") + (c.unread ? " · " + c.unread + " não lida(s)" : "") + ".");
+  toast("Nova mensagem de " + c.name + " (" + c.sector + ")" + (state.view === "rh" && c.sector !== "RH" ? " — visível na aba ELMA" : "") + (c.unread ? " · " + c.unread + " não lida(s)" : "") + ".");
 });
 
 /* ---------- Busca / modal / relógio ---------- */
@@ -2223,14 +2224,14 @@ $("viewRhBtn").addEventListener("click", function(){
   var vis = scopedConversations();
   if (vis.length && vis.indexOf(selected()) === -1) state.selectedId = vis[0].id;
   renderAll(false);
-  toast("Aba RH: conversas do número do RH.");
+  
 });
 $("viewAllBtn").addEventListener("click", function(){
   state.view = "elma"; state.sector = "all"; try{localStorage.setItem("painel_view","elma");}catch(e){}
   var vis = scopedConversations();
   if (vis.length && vis.indexOf(selected()) === -1) state.selectedId = vis[0].id;
   renderAll(false);
-  toast("Aba ELMA: todos os atendimentos e triagens. Use as sub-abas por setor para responder as redirecionadas.");
+  
 });
 $("bnRh").addEventListener("click",function(){ $("viewRhBtn").click(); window.scrollTo(0,0); });
 $("bnElma").addEventListener("click",function(){ $("viewAllBtn").click(); window.scrollTo(0,0); });
@@ -2413,7 +2414,7 @@ fillSignupSectors();
 renderAll(false);
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/js/painel-elma-data.js?v=20261231l"></script>
+<script src="assets/js/painel-elma-data.js?v=20261231m"></script>
 <script>
 if ("serviceWorker" in navigator) {
   /* Atualização forçada: nunca ficar preso numa versão antiga em cache.
