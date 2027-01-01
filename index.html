@@ -106,6 +106,8 @@ svg{flex:none}
   position:absolute;top:-7px;right:-7px;border:2px solid var(--navy);
 }
 /* ---------- Dashboard ---------- */
+.admin-head{display:flex;align-items:flex-start;gap:10px;position:sticky;top:-24px;background:var(--panel);padding:14px 0 8px;z-index:2}
+.admin-head h2{margin:0}
 .admin-sub{margin:2px 0 4px;color:var(--muted);font-size:13px}
 .dash{display:grid;gap:12px;margin-top:10px}
 .dash-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
@@ -1195,10 +1197,10 @@ body.single-tab .bottom-nav,body.single-tab .view-switch{display:none!important}
 </script>
 <div class="overlay" id="adminOverlay" role="dialog" aria-modal="true" aria-labelledby="adminTitle">
   <div class="modal wide">
-    <h2 id="adminTitle">Administração / Configurações</h2>
-    <p class="admin-sub">Atendimento, equipe e regras do painel.</p>
+    <div class="admin-head"><div><h2 id="adminTitle">Administração / Configurações</h2>
+    <p class="admin-sub">Atendimento, equipe e regras do painel.</p></div>
+    <button type="button" class="settings-close" id="adminClose" aria-label="Fechar configurações">✕</button></div>
     <div id="adminContent"></div>
-    <div class="modal-actions"><button class="btn primary" id="adminClose" type="button">Fechar</button></div>
   </div>
 </div>
 <div class="ctx-backdrop" id="ctxBackdrop"></div>
