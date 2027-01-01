@@ -249,6 +249,29 @@
       return !!(c.ultimaEm && rh.ultimaEm && c.ultimaEm > rh.ultimaEm);
     });
     if (recuperacao && recuperacao.data) window.recuperacaoClientes = recuperacao.data;
+    /* Tentativas antigas aparecem na lista mesmo sem conversa recente
+       carregada: cada tentativa vira um item próprio no filtro de
+       recuperação (a conversa real, quando existe, continua na lista
+       normal). Sem isso o filtro mostrava contagem mas lista vazia. */
+    window.recuperacaoConversas = (window.recuperacaoClientes || []).map(function(r, i){
+      var quando = r.respondida_em || r.fechada_em || r.enviada_em || r.criada_em || "";
+      var estado = r.respondida_em ? "com resposta" : r.categoria;
+      var detalhe = r.enviada_em ? "Abordagem enviada em " + new Date(r.enviada_em).toLocaleDateString("pt-BR")
+        : "Tentativa registrada em " + (r.criada_em ? new Date(r.criada_em).toLocaleDateString("pt-BR") : "—");
+      if (r.respondida_em) detalhe += " · respondeu em " + new Date(r.respondida_em).toLocaleDateString("pt-BR");
+      return { id: "rec|" + i + "|" + (r.telefone || ""), canal: "elma", recuperacaoOnly: true,
+        name: formatarTelefone(r.telefone), business: r.telefone || "",
+        phone: r.telefone || "", color: CORES[i % CORES.length], ticket: "",
+        sector: "Comercial", subject: r.codigo_cliente ? "Cliente " + r.codigo_cliente : "Recuperação",
+        priority: "Normal", status: "closed", owner: "", unread: 0,
+        ultimaEm: quando, time: dataLista(quando),
+        preview: "Recuperação · " + estado + " — " + detalhe,
+        recuperacao: r,
+        messages: [{ msgId: "", from: "bot", author: "ELMA", envio: "delivered",
+          text: detalhe + ". Estado: " + estado + (r.status ? " (" + r.status + ")" : "") + ".",
+          time: hora(quando), sentAt: quando, canal: "elma", mediaTipo: "", mediaArquivo: "" }],
+        events: [{ text: "Recuperação de cliente · " + estado, time: hora(quando), kind: "" }] };
+    });
     (function(){
       var porFone = {};
       (window.recuperacaoClientes || []).forEach(function(r){

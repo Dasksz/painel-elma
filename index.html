@@ -1294,6 +1294,8 @@ function initials(name) {
 }
 function conv(id) {
   for (var i = 0; i < conversations.length; i++) if (conversations[i].id === id) return conversations[i];
+  var recs = window.recuperacaoConversas || [];
+  for (var j = 0; j < recs.length; j++) if (recs[j].id === id) return recs[j];
   return conversations[0];
 }
 function selected() { return conv(state.selectedId); }
@@ -1363,7 +1365,11 @@ function matchesFilter(c, key) {
 }
 function visibleConversations() {
   var q = state.query.trim().toLowerCase();
-  return scopedConversations().filter(function (c) {
+  /* Recuperação lista as tentativas (inclusive antigas, sem conversa
+     recente), ignorando a sub-aba de setor selecionada. */
+  var base = state.filter.indexOf("rec") === 0 && window.recuperacaoConversas
+    ? window.recuperacaoConversas : scopedConversations();
+  return base.filter(function (c) {
     if (!matchesFilter(c, state.filter)) return false;
     if (!q) return true;
     var texto = (c.name + " " + c.business + " " + c.phone + " " + c.subject).toLowerCase();
@@ -1436,7 +1442,7 @@ function renderList() {
   if (!list.length) {
     $("convList").innerHTML = '<div class="empty-list"><b>Nenhuma conversa aqui</b>' +
       (state.filter === "archived" ? "Nenhuma conversa arquivada. Pressione e segure uma conversa para arquivar." : state.filter === "unread" ? "Tudo lido por aqui. Quando chegar mensagem nova, ela aparece nesta lista."
-                                  : state.filter.indexOf("rec") === 0 ? "Nenhuma conversa de recuperação carregada neste filtro. A última abordagem enviada foi em 04/12/2026 — sem novas abordagens desde então."
+                                  : state.filter.indexOf("rec") === 0 ? "Nenhuma tentativa de recuperação neste estado. A última abordagem enviada foi em 04/12/2026 — sem novas abordagens desde então."
                                   : "Ajuste o filtro ou a busca para ver outras conversas.") + "</div>";
     return;
   }
@@ -2388,6 +2394,7 @@ window.addEventListener("resize", function(){ if (ctxConv) navClose("ctx"); });
 
 /* ---------- Ações ---------- */
 function marcarLidaPersistente(c){
+  if (c.recuperacaoOnly) return;
   if (window.painelLeitura) window.painelLeitura(c, false);
   try{
     var lidas=JSON.parse(localStorage.getItem("painel_lidas")||"{}");
