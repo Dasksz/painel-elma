@@ -1272,18 +1272,23 @@ function renderStats() {
   var unreadConvs = scope.filter(function (c) { return c.unread > 0; }).length;
   var unreadMsgs = scope.reduce(function (s, c) { return s + c.unread; }, 0);
   var human = scope.filter(function (c) { return c.status.indexOf("human") === 0; }).length;
+  var isRh = state.view === "rh";
   $("stats").innerHTML =
-    '<div class="stat alert"><b>' + waiting + '</b><span>aguardando humano</span></div>' +
+    '<div class="stat alert"><b>' + waiting + '</b><span>' + (isRh ? "aguardando resposta" : "aguardando humano") + '</span></div>' +
     '<div class="stat unread-stat"><b>' + unreadMsgs + '</b><span>não lidas · ' + unreadConvs + ' conversas</span></div>' +
-    '<div class="stat"><b>' + human + '</b><span>com humano agora</span></div>';
+    '<div class="stat"><b>' + human + '</b><span>' + (isRh ? "com responsável" : "com humano agora") + '</span></div>';
 }
 
 function renderFilters() {
-  $("filters").innerHTML = FILTERS.map(function (f) {
+  var isRh = state.view === "rh";
+  $("filters").innerHTML = FILTERS.filter(function (f) {
+    return !(isRh && f.key === "bot"); /* RH não tem ELMA atendendo */
+  }).map(function (f) {
+    var label = isRh && f.key === "waiting" ? "Aguardando resposta" : f.label;
     var n = scopedConversations().filter(function (c) { return matchesFilter(c, f.key); }).length;
     var hot = f.key === "unread" && n > 0 ? " hot" : "";
     return '<button type="button" class="filter" data-filter="' + f.key + '" aria-pressed="' + (state.filter === f.key) + '">' +
-      esc(f.label) + '<span class="n' + hot + '">' + n + "</span></button>";
+      esc(label) + '<span class="n' + hot + '">' + n + "</span></button>";
   }).join("");
   Array.prototype.forEach.call($("filters").querySelectorAll("[data-filter]"), function (btn) {
     btn.addEventListener("click", function () {
@@ -1293,12 +1298,19 @@ function renderFilters() {
   });
 }
 
+function statusLabel(c) {
+  /* RH já é atendimento humano: nada de "aguardando humano" aqui. */
+  if (c.canal === "rh") {
+    if (c.status === "waiting") return "Aguardando resposta";
+    if (c.status === "human-me") return "Você assumiu";
+    if (c.status === "human-other") return c.owner && c.owner !== "RH" ? "Com " + c.owner.split(" ")[0] : "Com responsável";
+    if (c.status === "closed") return "Encerrada";
+    return "Número do RH";
+  }
+  return c.status === "human-other" ? "Com " + c.owner.split(" ")[0] : STATUS[c.status].label;
+}
 function statusPill(c) {
-  var s = STATUS[c.status];
-  var label = c.canal === "rh"
-    ? (c.status === "waiting" ? "Aguardando resposta" : "Número do RH")
-    : (c.status === "human-other" ? "Com " + c.owner.split(" ")[0] : s.label);
-  return '<span class="pill ' + s.cls + '">' + esc(label) + "</span>";
+  return '<span class="pill ' + STATUS[c.status].cls + '">' + esc(statusLabel(c)) + "</span>";
 }
 
 function renderList() {
@@ -1577,7 +1589,7 @@ function renderDetails() {
       "<dt>Assunto</dt><dd>" + esc(c.subject) + "</dd>" +
       "<dt>Setor</dt><dd>" + esc(c.sector) + "</dd>" +
       "<dt>Prioridade</dt><dd>" + esc(c.priority) + "</dd>" +
-      "<dt>Status</dt><dd>" + esc(STATUS[c.status].label) + "</dd>" +
+      "<dt>Status</dt><dd>" + esc(statusLabel(c)) + "</dd>" +
       "<dt>Responsável</dt><dd>" + esc(c.owner) + "</dd>" +
       "<dt>Não lidas</dt><dd>" + (unread ? c.unread + " mensagem(ns)" : "nenhuma") + "</dd>" +
       "<dt>Telefone</dt><dd>" + esc(c.phone) + "</dd>" +
