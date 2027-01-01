@@ -350,7 +350,7 @@ svg{flex:none}
   box-shadow:0 1px 2px rgba(11,35,64,.13);font-size:14.5px}
 .msg p{margin:0;white-space:pre-wrap;word-break:break-word}
 .msg{-webkit-touch-callout:none}
-@media (hover:none){.msg{-webkit-user-select:none;user-select:none}
+@media (hover:none){.msg,.messages,.day-chip,.chat-head,.control-strip,.fwd-bar,.quick,.quick button{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .msg.text-selecting,.msg.text-selecting p{-webkit-user-select:text;user-select:text}}
 @media (hover:hover) and (pointer:fine){.msg p{-webkit-user-select:text;user-select:text;cursor:text}}
 .msg-chevron{position:absolute;top:2px;right:4px;width:26px;height:22px;border:0;border-radius:8px;
@@ -1881,15 +1881,23 @@ function selecionarTextoMensagem(idx) {
     if (pressEl) pressEl.classList.remove("pressing");
     pressEl = null;
   }
+  document.addEventListener("selectstart", function (e) {
+    if (!window.matchMedia("(hover:none)").matches) return; /* PC: selecionar com mouse continua */
+    var t = e.target;
+    if (!t.closest || t.closest("input,textarea,.msg.text-selecting")) return;
+    if (t.closest(".messages,.quick,.fwd-bar,.chat-head,.control-strip")) e.preventDefault();
+  });
   box.addEventListener("pointerdown", function (e) {
     if (fwdSelecting || e.pointerType === "mouse") return;
     if (e.target.closest && e.target.closest("button,audio,video,a,input,textarea")) return;
     var el = e.target.closest ? e.target.closest("[data-fwd-idx]") : null;
     if (!el && e.target === box) el = msgNaLinha(e.clientY);
     if (!el) return;
+    if (window.getSelection) window.getSelection().removeAllRanges();
     startX = e.clientX; startY = e.clientY; pressEl = el;
     timer = setTimeout(function () {
       timer = null; suppressClick = true;
+      if (window.getSelection) window.getSelection().removeAllRanges();
       el.classList.add("pressing");
       if (navigator.vibrate) navigator.vibrate(15);
       openMsgMenu(Number(el.getAttribute("data-fwd-idx")), startX, startY);
