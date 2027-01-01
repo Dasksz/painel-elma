@@ -840,8 +840,9 @@
   var midiaAtivas = 0;
   /* Toda mídia baixada fica salva NO APARELHO (IndexedDB), não no banco:
      áudio, imagem, figurinha, vídeo e documento abrem de novo sem baixar.
-     Limite único total de 200 MB, limpeza automática após 2 meses e
-     rotação apagando o menos usado ao passar do limite. */
+     Limite único total de 200 MB e janela móvel de 60 dias: todo dia
+     só sai o que passou de 60 dias desde que foi baixado (nunca zera
+     tudo de uma vez). Acima do limite, sai o menos usado. */
   var MIDIA_LIMITE_TOTAL = 200 * 1024 * 1024;
   var AUDIO_VALIDADE_MS = 60 * 24 * 3600 * 1000;
   var audioDbPromise = null;
@@ -874,7 +875,7 @@
     return audioTx("readonly", function (st) { return st.get(chave); })
       .then(function (item) {
         if (!item || !item.blob) return null;
-        if (Date.now() - item.acesso > AUDIO_VALIDADE_MS) {
+        if (Date.now() - (item.criado || item.acesso) > AUDIO_VALIDADE_MS) {
           audioTx("readwrite", function (st) { return st.delete(chave); }).catch(function () {});
           return null;
         }
@@ -885,8 +886,9 @@
   }
   function audioCachePut(chave, blob, categoria) {
     if (!blob || blob.size > 25 * 1024 * 1024) return Promise.resolve();
-    var item = { chave: chave, blob: blob, bytes: blob.size, acesso: Date.now(),
-      categoria: categoria || "audio" };
+    var agora = Date.now();
+    var item = { chave: chave, blob: blob, bytes: blob.size, acesso: agora,
+      criado: agora, categoria: categoria || "audio" };
     return audioTx("readwrite", function (st) { return st.put(item); })
       .then(function () { return audioCachePodar(); })
       .catch(function () {});
@@ -894,11 +896,16 @@
   function audioCachePodar() {
     return audioTx("readonly", function (st) { return st.getAll(); })
       .then(function (itens) {
-        var lista = (itens || []).sort(function (a, b) { return a.acesso - b.acesso; });
-        var total = lista.reduce(function (s, i) { return s + (i.bytes || 0); }, 0);
-        var apagar = [];
         var agora = Date.now();
-        while (lista.length && (agora - lista[0].acesso > AUDIO_VALIDADE_MS || total > MIDIA_LIMITE_TOTAL)) {
+        var apagar = [];
+        /* Janela móvel: apaga só o que passou de 60 dias desde o
+           download — a cada dia sai o dia mais antigo, sem zerar. */
+        var lista = (itens || []).filter(function (i) {
+          if (agora - (i.criado || i.acesso) > AUDIO_VALIDADE_MS) { apagar.push(i.chave); return false; }
+          return true;
+        }).sort(function (a, b) { return a.acesso - b.acesso; });
+        var total = lista.reduce(function (s, i) { return s + (i.bytes || 0); }, 0);
+        while (lista.length && total > MIDIA_LIMITE_TOTAL) {
           var velho = lista.shift();
           apagar.push(velho.chave);
           total -= velho.bytes || 0;
@@ -916,7 +923,9 @@
     });
     return audioTx("readwrite", function (st) { return st.clear(); }).catch(function () {});
   };
+  audioCachePodar();
   window.painelAudioCacheInfo = function () {
+    return audioCachePodar().then(function () {
     return audioTx("readonly", function (st) { return st.getAll(); })
       .then(function (itens) {
         itens = itens || [];
@@ -924,6 +933,7 @@
           bytes: itens.reduce(function (s, i) { return s + (i.bytes || 0); }, 0),
           limiteBytes: MIDIA_LIMITE_TOTAL };
       }).catch(function () { return { itens: 0, bytes: 0, limiteBytes: MIDIA_LIMITE_TOTAL }; });
+    });
   };
   /* Configurações > Armazenamento: ver cache/dados, proteção
      persistente e limpeza manual, tudo neste aparelho. */
@@ -963,7 +973,7 @@
       window.painelAudioCacheInfo().then(function (info) {
         document.getElementById("stAudios").textContent = fmt(info.bytes) + " / 200 MB";
         document.getElementById("storageStatus").textContent =
-          "Mídia: " + fmt(info.bytes) + " de 200 MB · limpa após 2 meses";
+          "Mídia: " + fmt(info.bytes) + " de 200 MB · mantém os últimos 60 dias";
       });
       tamanhoCacheApp().then(function (n) {
         document.getElementById("stCache").textContent = fmt(n);
