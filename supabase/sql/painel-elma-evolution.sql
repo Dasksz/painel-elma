@@ -289,3 +289,20 @@ create table if not exists public.elma_push_enviados (
 );
 alter table public.elma_push_enviados enable row level security;
 -- Sem policy: só service_role (Edge Function) lê/escreve.
+
+-- 31/12/2026: leitura por pessoa persistida no servidor.
+create table if not exists public.elma_leituras (
+  email text not null,
+  canal text not null check (canal in ('elma','rh')),
+  chat_id text not null,
+  nao_lida_manual boolean not null default false,
+  lida_ate timestamptz,
+  updated_at timestamptz not null default now(),
+  primary key (email, canal, chat_id)
+);
+alter table public.elma_leituras enable row level security;
+drop policy if exists elma_leituras_propria on public.elma_leituras;
+create policy elma_leituras_propria on public.elma_leituras
+  for all to authenticated
+  using (lower(email) = lower(coalesce(auth.jwt() ->> 'email','')))
+  with check (lower(email) = lower(coalesce(auth.jwt() ->> 'email','')));

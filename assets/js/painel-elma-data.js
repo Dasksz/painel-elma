@@ -112,7 +112,7 @@
     /* Leve (ciclo rápido): só chamados + mensagens recentes.
        Completo (abertura): configurações, usuários e cadastros também. */
     var vazio = Promise.resolve({ data: null });
-    var [setores, usuarios, cadastros, respostas, config, regras, chamados, mensagens] =
+    var [setores, usuarios, cadastros, respostas, config, regras, chamados, mensagens, leituras] =
       await comTimeout(Promise.all([
         leve ? vazio : client.from("elma_setores").select("*").eq("ativo", true).order("ordem"),
         leve ? vazio : client.from("elma_usuarios").select("*").order("primeiro_nome"),
@@ -122,6 +122,7 @@
         leve ? vazio : client.from("elma_direcionamento").select("*").order("ordem"),
         client.from("elma_chamados").select("*").order("ultima_em", { ascending: false }).limit(120),
         client.from("elma_mensagens").select("*").order("enviada_em", { ascending: false }).limit(leve ? 800 : 2000),
+        client.from("elma_leituras").select("*").eq("email", meuEmail),
       ]), 12000, "fila");
     if (setores.data && setores.data.length) {
       SECTORS = setores.data.map(function (s) { return s.nome; });
@@ -182,6 +183,19 @@
         if (lidas[c.id] && (!c.ultimaEm || lidas[c.id] >= c.ultimaEm)) c.unread = 0;
       });
     } catch (e) {}
+    /* Leitura persistida no servidor (por pessoa) vence a sincronização:
+       marcada não lida continua não lida; lida até a última mensagem
+       continua lida. Mensagem mais nova que a leitura volta a destacar. */
+    var leiturasPorId = {};
+    ((leituras && leituras.data) || []).forEach(function (l) {
+      leiturasPorId[l.canal + "|" + l.chat_id] = l;
+    });
+    conversations.forEach(function (c) {
+      var l = leiturasPorId[c.id];
+      if (!l) return;
+      if (l.nao_lida_manual) c.unread = Math.max(1, c.unread);
+      else if (l.lida_ate && (!c.ultimaEm || l.lida_ate >= c.ultimaEm)) c.unread = 0;
+    });
     /* Espelhamento WAHA: parte do histórico do RH está copiada no WAHA da
        ELMA (mesmos IDs de mensagem). Conversa ELMA com 3+ mensagens
        idênticas às do RH e nenhuma mensagem própria depois da última
@@ -693,6 +707,16 @@
       throw new Error(detalhe || "Não consegui concluir agora. Nada foi enviado.");
     }
     return r.data;
+  };
+  window.painelLeitura = function (conversa, naoLida) {
+    if (!meuEmail) return Promise.resolve();
+    var chatId = conversa.id.split("|").slice(1).join("|");
+    return client.from("elma_leituras").upsert({
+      email: meuEmail, canal: conversa.canal, chat_id: chatId,
+      nao_lida_manual: !!naoLida,
+      lida_ate: naoLida ? null : (conversa.ultimaEm || new Date().toISOString()),
+      updated_at: new Date().toISOString(),
+    }, { onConflict: "email,canal,chat_id" }).then(function () {}, function () {});
   };
   window.painelRecarregar = function () { return carregar(); };
 

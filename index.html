@@ -2103,6 +2103,7 @@ window.addEventListener("resize", function(){ if (ctxConv) navClose("ctx"); });
 
 /* ---------- Ações ---------- */
 function marcarLidaPersistente(c){
+  if (window.painelLeitura) window.painelLeitura(c, false);
   try{
     var lidas=JSON.parse(localStorage.getItem("painel_lidas")||"{}");
     lidas[c.id]=c.ultimaEm||new Date().toISOString();
@@ -2126,6 +2127,8 @@ function toggleRead(c, fromChat) {
     toast("Conversa de " + c.name + " marcada como lida.");
   } else {
     c.unread = Math.max(1, c.unread);
+    if (window.painelLeitura) window.painelLeitura(c, true);
+    try{var l=JSON.parse(localStorage.getItem("painel_lidas")||"{}");delete l[c.id];localStorage.setItem("painel_lidas",JSON.stringify(l));}catch(e){}
     toast("Conversa de " + c.name + " marcada como não lida.");
     if (fromChat && window.innerWidth <= 760) navClose("chat");
   }
