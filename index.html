@@ -1318,10 +1318,17 @@ function renderStats() {
   var unreadMsgs = scope.reduce(function (s, c) { return s + c.unread; }, 0);
   var human = isRhCount(scope); function isRhCount(sc){ return state.view==="rh" ? sc.filter(function(c){return c.status==="answered";}).length : sc.filter(function(c){return c.status.indexOf("human")===0;}).length; }
   var isRh = state.view === "rh";
-  $("stats").innerHTML =
-    '<div class="stat alert"><b>' + waiting + '</b><span>' + (isRh ? "aguardando resposta" : "aguardando humano") + '</span></div>' +
-    '<div class="stat unread-stat"><b>' + unreadMsgs + '</b><span>não lidas · ' + unreadConvs + ' conversas</span></div>' +
-    '<div class="stat"><b>' + human + '</b><span>' + (isRh ? "respondidas" : "com humano agora") + '</span></div>';
+  var unanswered = scope.filter(function (c) { return c.status === "unanswered"; }).length;
+  var bot = scope.filter(function (c) { return c.status === "bot"; }).length;
+  /* ELMA: os 33 de "Todos" estão com a ELMA atendendo (avisos de entrega etc.),
+     por isso aguardando humano/com humano zeravam. Mostrar onde estão. */
+  $("stats").innerHTML = isRh
+    ? '<div class="stat alert"><b>' + waiting + '</b><span>aguardando resposta</span></div>' +
+      '<div class="stat unread-stat"><b>' + unreadMsgs + '</b><span>não lidas · ' + unreadConvs + ' conversas</span></div>' +
+      '<div class="stat"><b>' + human + '</b><span>respondidas</span></div>'
+    : '<div class="stat alert"><b>' + waiting + '</b><span>aguardando humano</span></div>' +
+      '<div class="stat"><b>' + unanswered + '</b><span>sem resposta</span></div>' +
+      '<div class="stat"><b>' + bot + '</b><span>com a ELMA</span></div>';
 }
 
 function renderFilters() {

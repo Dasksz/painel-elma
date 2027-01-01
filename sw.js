@@ -1,4 +1,4 @@
-const CACHE = "painel-elma-v49";
+const CACHE = "painel-elma-v50";
 const CORE = ["./", "./index.html", "./manifest.webmanifest",
   "./assets/js/painel-elma-data.js?v=20261231ac",
   "./assets/icons/icon.svg"];
