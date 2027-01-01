@@ -288,6 +288,8 @@
     if(navigator.setAppBadge){ if(n) navigator.setAppBadge(n).catch(function(){}); else if(navigator.clearAppBadge) navigator.clearAppBadge().catch(function(){}); }
   }
   function avisar(titulo, corpo, tag){
+    var agora=new Date().toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
+    titulo=titulo+" · "+agora;
     somAviso(); badgeAviso();
     if(document.visibilityState==="visible") { toast(titulo+" — "+corpo); return; }
     if(!notifAtiva()) return;
