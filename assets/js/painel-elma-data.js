@@ -822,6 +822,12 @@
         });
       }).catch(function () {});
   }
+  window.painelAudioCacheLimpar = function () {
+    Object.keys(midiaCache).forEach(function (k) {
+      if (k.indexOf("|") > -1) { try { URL.revokeObjectURL(midiaCache[k]); } catch (e) {} delete midiaCache[k]; }
+    });
+    return audioTx("readwrite", function (st) { return st.clear(); }).catch(function () {});
+  };
   window.painelAudioCacheInfo = function () {
     return audioTx("readonly", function (st) { return st.getAll(); })
       .then(function (itens) {
@@ -831,6 +837,102 @@
           limiteBytes: AUDIO_LIMITE_BYTES, limiteItens: AUDIO_LIMITE_ITENS };
       }).catch(function () { return { itens: 0, bytes: 0, limiteBytes: AUDIO_LIMITE_BYTES, limiteItens: AUDIO_LIMITE_ITENS }; });
   };
+  /* Configurações > Armazenamento: ver cache/dados, proteção
+     persistente e limpeza manual, tudo neste aparelho. */
+  (function () {
+    var btn = document.getElementById("storageBtn");
+    var box = document.getElementById("storageBox");
+    if (!btn || !box) return;
+    function fmt(n) {
+      if (!n) return "0 KB";
+      if (n < 1024 * 1024) return Math.max(1, Math.round(n / 1024)) + " KB";
+      return (n / 1048576).toFixed(1).replace(".", ",") + " MB";
+    }
+    function msg(t) { var el = document.getElementById("stMsg"); if (el) el.textContent = t; }
+    function tamanhoCacheApp() {
+      if (!("caches" in window)) return Promise.resolve(0);
+      return caches.keys().then(function (nomes) {
+        return Promise.all(nomes.map(function (nome) {
+          return caches.open(nome).then(function (c) { return c.keys(); }).then(function (reqs) {
+            return Promise.all(reqs.map(function (r) {
+              return caches.match(r).then(function (resp) {
+                return resp ? resp.clone().blob().then(function (b) { return b.size; }) : 0;
+              }).catch(function () { return 0; });
+            })).then(function (tam) { return tam.reduce(function (a, b) { return a + b; }, 0); });
+          });
+        })).then(function (tam) { return tam.reduce(function (a, b) { return a + b; }, 0); });
+      }).catch(function () { return 0; });
+    }
+    function atualizar() {
+      var dados = 0;
+      try {
+        for (var i = 0; i < localStorage.length; i++) {
+          var k = localStorage.key(i);
+          dados += (k.length + (localStorage.getItem(k) || "").length) * 2;
+        }
+      } catch (e) {}
+      document.getElementById("stDados").textContent = fmt(dados);
+      window.painelAudioCacheInfo().then(function (info) {
+        document.getElementById("stAudios").textContent =
+          info.itens + " áudios · " + fmt(info.bytes);
+        document.getElementById("storageStatus").textContent =
+          "Áudios: " + fmt(info.bytes) + " de 50 MB neste aparelho";
+      });
+      tamanhoCacheApp().then(function (n) {
+        document.getElementById("stCache").textContent = fmt(n);
+      });
+      if (navigator.storage && navigator.storage.estimate) {
+        navigator.storage.estimate().then(function (e) {
+          document.getElementById("stTotal").textContent =
+            fmt(e.usage || 0) + " / " + fmt(e.quota || 0);
+        }).catch(function () {});
+      }
+      if (navigator.storage && navigator.storage.persisted) {
+        navigator.storage.persisted().then(function (ok) {
+          document.getElementById("stPersist").textContent = ok ? "Ativada" : "Não garantida";
+          document.getElementById("stPersistBtn").hidden = !!ok;
+        }).catch(function () {});
+      } else {
+        document.getElementById("stPersist").textContent = "Não suportada";
+      }
+    }
+    btn.addEventListener("click", function () {
+      box.hidden = !box.hidden;
+      btn.setAttribute("aria-expanded", box.hidden ? "false" : "true");
+      if (!box.hidden) atualizar();
+    });
+    document.getElementById("stPersistBtn").addEventListener("click", function () {
+      if (!(navigator.storage && navigator.storage.persist)) { msg("Este aparelho não suporta a proteção."); return; }
+      navigator.storage.persist().then(function (ok) {
+        msg(ok ? "Proteção ativada: o Android não apaga o cache por falta de espaço."
+               : "O Android não concedeu a proteção agora; o cache continua, mas pode ser apagado se faltar espaço.");
+        atualizar();
+      }).catch(function () { msg("Não consegui ativar a proteção agora."); });
+    });
+    var confirmarAudios = false;
+    document.getElementById("stClearAudios").addEventListener("click", function () {
+      if (!confirmarAudios) { confirmarAudios = true; this.textContent = "Confirmar limpeza dos áudios"; return; }
+      confirmarAudios = false; this.textContent = "Limpar áudios";
+      window.painelAudioCacheLimpar().then(function () {
+        msg("Áudios apagados deste aparelho. Ao abrir uma conversa, eles baixam de novo.");
+        atualizar();
+      });
+    });
+    var confirmarCache = false;
+    document.getElementById("stClearCache").addEventListener("click", function () {
+      if (!confirmarCache) { confirmarCache = true; this.textContent = "Confirmar limpeza do cache"; return; }
+      confirmarCache = false; this.textContent = "Limpar cache do app";
+      var apagar = ("caches" in window)
+        ? caches.keys().then(function (nomes) {
+            return Promise.all(nomes.map(function (n) { return caches.delete(n); }));
+          })
+        : Promise.resolve();
+      apagar.then(function () {
+        msg("Cache do aplicativo limpo. A sessão e os áudios salvos continuam; o app recarrega os arquivos ao abrir.");
+        atualizar();
+      }).catch(function () { msg("Não consegui limpar o cache agora."); });
+    });
+  })();
   function buscarMidia(canal, arquivo, tentativa) {
     return client.auth.getSession().then(function (r) {
       var sess = r.data.session;
