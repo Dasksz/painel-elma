@@ -306,3 +306,10 @@ create policy elma_leituras_propria on public.elma_leituras
   for all to authenticated
   using (lower(email) = lower(coalesce(auth.jwt() ->> 'email','')))
   with check (lower(email) = lower(coalesce(auth.jwt() ->> 'email','')));
+
+-- 01/01/2027: histórico buscado no WAHA ao menos uma vez. Conversa
+-- criada pelo webhook já com a última mensagem igual à do WAHA era
+-- pulada pelo sync incremental e o histórico anterior nunca entrava
+-- (pergunta do Assistente RH ao Marcelo sumiu do painel).
+alter table public.elma_chamados
+  add column if not exists historico_sincronizado_em timestamptz;

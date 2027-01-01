@@ -46,7 +46,36 @@ Deno.serve(async (req) => {
   if (!ev.startsWith("message")) return json({ ok: true, ignorado: ev });
   const p = body?.payload ?? {};
   const fromMe = p.fromMe === true;
-  let chatId = String(fromMe ? (p.to ?? "") : (p.from ?? ""));
+  const msgId = String(p.id?._serialized ?? p.id?.id ?? p.id ?? "");
+  // Enviada externa (Assistente RH, n8n, celular): o payload do WAHA
+  // nem sempre traz `to` — o chat vem no `from` e no id serializado
+  // (true_<chat>_<id>). Sem isso a enviada era ignorada e só entrava
+  // se a sincronização buscasse o histórico depois (Marcelo, 01/01).
+  const chatDoId = msgId.split("_")[1] ?? "";
+  const candidatos = (fromMe ? [p.to, chatDoId] : [p.from, chatDoId])
+    .map((x: unknown) => String(x ?? ""))
+    .filter((x: string) => /@(c\.us|lid|g\.us)$/.test(x) || x === "status@broadcast");
+  // `from` de enviada só entra como último recurso: em alguns motores
+  // ele é o próprio número, não o chat.
+  let chatId = candidatos.find((x: string) => x.endsWith("@c.us")) ?? candidatos[0] ??
+    (fromMe && /@(c\.us|lid|g\.us)$/.test(String(p.from ?? "")) ? String(p.from) : "");
+  // Ack não precisa resolver chat/LID: id pode vir na versão @lid da
+  // mensagem gravada como @c.us (e vice-versa) — casa pelo sufixo.
+  if (ev === "message.ack") {
+    const ack = Number(p.ack ?? 0);
+    if (ack > 0 && msgId) {
+      const supabaseAck = createClient(
+        Deno.env.get("SUPABASE_URL")!,
+        Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+      );
+      const sufixo = msgId.split("_").pop() ?? "";
+      await supabaseAck.from("elma_mensagens").update({ ack })
+        .eq("canal", canal)
+        .or(`id.eq.${msgId},id.like.%_${sufixo}`)
+        .lt("ack", ack);
+    }
+    return json({ ok: true, ack, ms: Date.now() - t0 });
+  }
   // WhatsApp pode mandar @lid (identificador mascarado) em vez do
   // telefone: sem resolver, nasce conversa fantasma duplicada e a
   // mensagem some dela na sincronização. Resolve p/ @c.us real:
@@ -80,7 +109,6 @@ Deno.serve(async (req) => {
       !/@(c\.us|lid)$/.test(chatId)) {
     return json({ ok: true, ignorado: "chat" });
   }
-  const msgId = String(p.id?._serialized ?? p.id?.id ?? p.id ?? "");
   if (!msgId) return json({ ok: true, ignorado: "sem id" });
   const ts = Number(p.timestamp ?? 0);
   const enviadaEm = ts ? new Date(ts * 1000).toISOString() : new Date().toISOString();
@@ -96,12 +124,6 @@ Deno.serve(async (req) => {
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
   );
 
-  if (ev === "message.ack") {
-    const ack = Number(p.ack ?? 0);
-    if (ack > 0) await supabase.from("elma_mensagens").update({ ack })
-      .eq("canal", canal).eq("id", msgId).lt("ack", ack);
-    return json({ ok: true, ack, ms: Date.now() - t0 });
-  }
   // Espelhamento RH->ELMA: mesmo ID já gravado no canal RH não entra
   // de novo como triagem ELMA. Consultas em paralelo (latência).
   const [dupRes, atualRes, existenteRes] = await Promise.all([
@@ -111,13 +133,31 @@ Deno.serve(async (req) => {
     supabase.from("elma_chamados")
       .select("nome,setor,status,assumido_por,assumido_email,nao_lidas,ultima_em,resolvida_ate,reaberta_ate")
       .eq("canal", canal).eq("chat_id", chatId).maybeSingle(),
-    supabase.from("elma_mensagens").select("id")
+    supabase.from("elma_mensagens").select("id,de,autor,ack,midia_arquivo")
       .eq("canal", canal).eq("id", msgId).maybeSingle(),
   ]);
   if (dupRes.data) return json({ ok: true, espelhada: true, ms: Date.now() - t0 });
   const atual = atualRes.data;
-  // Mensagem antiga/repetida (retry do WAHA) não regride a fila.
+  /* Enviada pelo painel já gravada como humana não regride para
+     RH/ELMA quando a cópia do WAHA chega pelo webhook; ack e arquivo
+     de mídia também nunca regridem. */
+  const existente = existenteRes.data;
+  const deFinal = existente?.de === "human" ? "human" : (fromMe ? canal : "client");
+  const autorFinal = existente?.de === "human" ? existente.autor : (fromMe ? rotulo : "");
+  const ackFinal = Math.max(Number(p.ack ?? (fromMe ? 1 : 0)), Number(existente?.ack ?? 0));
+  const arquivoFinal = arquivo || existente?.midia_arquivo || "";
+  // Mensagem antiga/repetida (retry do WAHA) não regride a fila, mas
+  // também não é descartada: grava no histórico sem mexer no chamado.
   if (atual?.ultima_em && new Date(atual.ultima_em).getTime() > new Date(enviadaEm).getTime()) {
+    if (!existenteRes.data) {
+      await supabase.from("elma_mensagens").upsert({
+        canal, id: msgId, chat_id: chatId,
+        de: deFinal, autor: autorFinal,
+        texto, ack: ackFinal,
+        midia_tipo: p.hasMedia ? (p.media?.mimetype ?? "") : "",
+        midia_arquivo: arquivoFinal, enviada_em: enviadaEm,
+      }, { onConflict: "canal,id" });
+    }
     return json({ ok: true, antiga: true, ms: Date.now() - t0 });
   }
 
@@ -162,9 +202,9 @@ Deno.serve(async (req) => {
 
   const { error: e1 } = await supabase.from("elma_mensagens").upsert({
     canal, id: msgId, chat_id: chatId,
-    de: fromMe ? canal : "client", autor: fromMe ? rotulo : "",
-    texto, ack: Number(p.ack ?? (fromMe ? 1 : 0)), midia_tipo: p.hasMedia ? (p.media?.mimetype ?? "") : "",
-    midia_arquivo: arquivo, enviada_em: enviadaEm,
+    de: deFinal, autor: autorFinal,
+    texto, ack: ackFinal, midia_tipo: p.hasMedia ? (p.media?.mimetype ?? "") : "",
+    midia_arquivo: arquivoFinal, enviada_em: enviadaEm,
   }, { onConflict: "canal,id" });
   if (e1) return json({ error: e1.message }, 500);
 

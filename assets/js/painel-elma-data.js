@@ -131,7 +131,40 @@
     if (line) line.textContent = [nome, (eu.sectors || []).join(", "), eu.role].filter(Boolean).join(" · ");
   }
 
-  async function carregar(leve) {
+  /* Recargas nunca rodam em paralelo: Realtime dispara várias (insert da
+     mensagem + update do chamado + ack) e uma consulta antiga podia
+     terminar depois da nova, sobrescrevendo a conversa com uma foto sem
+     a mensagem recém-enviada — o balão sumia até recarregar a página.
+     Quem chama durante uma recarga agenda uma nova rodada ao final. */
+  var carregarEmCurso = null, carregarPendente = null;
+  function carregar(leve) {
+    if (carregarEmCurso) {
+      if (!carregarPendente) carregarPendente = { leve: !!leve, esperas: [] };
+      if (!leve) carregarPendente.leve = false;
+      return new Promise(function (resolver, rejeitar) {
+        carregarPendente.esperas.push({ resolver: resolver, rejeitar: rejeitar });
+      });
+    }
+    carregarEmCurso = (async function () {
+      try {
+        await carregarUmaVez(leve);
+      } finally {
+        carregarEmCurso = null;
+        if (carregarPendente) {
+          var pendente = carregarPendente;
+          carregarPendente = null;
+          carregar(pendente.leve).then(function (valor) {
+            pendente.esperas.forEach(function (e) { e.resolver(valor); });
+          }, function (erro) {
+            pendente.esperas.forEach(function (e) { e.rejeitar(erro); });
+          });
+        }
+      }
+    })();
+    return carregarEmCurso;
+  }
+
+  async function carregarUmaVez(leve) {
     /* Leve (ciclo rápido): só chamados + mensagens recentes.
        Completo (abertura): configurações, usuários e cadastros também. */
     var vazio = Promise.resolve({ data: null });

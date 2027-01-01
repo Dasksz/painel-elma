@@ -585,9 +585,14 @@ async function acaoPainel(
       .select("de,autor,texto").eq("canal", canalNome).eq("chat_id", chatId)
       .order("enviada_em", { ascending: false }).limit(20);
     for (const m of ultimas ?? []) {
+      if (m.de === "client") return true;
+      /* Cópia externa (webhook/sync) pode gravar a enviada do painel
+         como de="rh"/"elma" antes da gravação humana: a assinatura no
+         texto identifica quem falou e evita assinar de novo. */
+      const assinatura = String(m.texto ?? "").match(/^\*([^*]+):\*/)?.[1]?.trim();
+      if (assinatura) return assinatura !== nome;
       if (m.de !== "human") return true;
       if (m.autor !== nome) return true;
-      if (String(m.texto ?? "").startsWith(`*${nome}:*`)) return false;
     }
     return true;
   };

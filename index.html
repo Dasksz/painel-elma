@@ -1844,6 +1844,11 @@ window.painelMidiaCarregou = function () { if (mensagensGrudadoFim) agendarRolar
   if (box) box.addEventListener("scroll", function () {
     mensagensGrudadoFim = box.scrollHeight - box.scrollTop - box.clientHeight < 160;
   }, { passive: true });
+  /* Teclado abre/fecha e a altura muda: quem estava no fim continua
+     no fim; quem está lendo acima não é arrastado. */
+  function manterFimNoResize() { if (mensagensGrudadoFim) agendarRolarFim(); }
+  window.addEventListener("resize", manterFimNoResize);
+  if (window.visualViewport) window.visualViewport.addEventListener("resize", manterFimNoResize);
 })();
 /* Encaminhar (todos os usuários): selecionar mensagens e
    compartilhar com quem quiser (ex.: Muse, se instalado) ou copiar. */
@@ -2236,7 +2241,10 @@ function renderMessages() {
     });
   }
 
-  var grudado = forcarFimProximaRender || mensagensGrudadoFim ||
+  /* Abrir/trocar de conversa sempre nasce no fim, igual WhatsApp —
+     mesmo que na conversa anterior estivesse lendo lá em cima. */
+  var forcarFim = forcarFimProximaRender || !mesmaConversa;
+  var grudado = forcarFim || mensagensGrudadoFim ||
     !box.innerHTML || box.scrollHeight - box.scrollTop - box.clientHeight < 160;
   mensagensGrudadoFim = grudado;
   forcarFimProximaRender = false;
@@ -2259,7 +2267,13 @@ function renderMessages() {
       return atual && atual.key === item.key && atual.html === item.html &&
         atual.node && atual.node.parentNode === box;
     });
-  if (iguais) return false;
+  if (iguais) {
+    /* Reabrir a mesma conversa (já renderizada atrás da lista): sem
+       mudança nos balões, mas a abertura ainda precisa ir ao fim —
+       era aqui que ela abria lá em cima. Rola já, na mesma pintura. */
+    if (forcarFim) { rolarMensagensFim(); agendarRolarFim(); return true; }
+    return false;
+  }
 
   /* Âncora: quem rolou para cima continua vendo a mesma mensagem,
      mesmo se algo mudar acima; quem está no fim continua no fim. */
@@ -3496,8 +3510,12 @@ async function enviarAnexo() {
     ? rotuloMidia(anexoAtual.blob.type, anexoAtual.filename) : "[documento: " + anexoAtual.filename + "]";
   var msg = { from: "human", author: "Daniel César", text: caption || rotulo, time: nowTime(), sentAt: new Date().toISOString(), envio: "sending", otimista: true };
   c.messages.push(msg); c.preview = caption || rotulo; c.time = nowTime();
+  /* Enviar sempre mostra o balão novo, mesmo se estava lendo acima. */
+  forcarFimProximaRender = true; mensagensGrudadoFim = true;
+  renderAll(true);
   try {
-    await window.painelMidiaEnviar(c, anexoAtual.blob, anexoAtual.filename, caption, (replyToConvId === c.id && replyToMsg) ? replyToMsg.msgId : null); limparCitacao();
+    var resultadoMidia = await window.painelMidiaEnviar(c, anexoAtual.blob, anexoAtual.filename, caption, (replyToConvId === c.id && replyToMsg) ? replyToMsg.msgId : null); limparCitacao();
+    if (resultadoMidia && typeof resultadoMidia.id === "string" && resultadoMidia.id) msg.msgId = resultadoMidia.id;
     msg.envio = "sent";
     navClose("attach"); anexoAtual = null;
     toast("Mídia enviada.");
@@ -3522,11 +3540,15 @@ async function sendMessage() {
   delete rascunhosComposer[c.id];
   input.value = ""; input.style.height = "auto";
   autoReturnSeconds = autoReturnMinutes * 60;
+  /* Enviar sempre mostra o balão novo, mesmo se estava lendo acima:
+     sem isso ele entrava abaixo da dobra e parecia não ter aparecido. */
+  forcarFimProximaRender = true; mensagensGrudadoFim = true;
   renderAll(true);
   var next = $("composerInput"); if (next) next.focus();
   try {
-    await window.painelAcao("send", c, text, citada ? citada.msgId : null);
+    var resultado = await window.painelAcao("send", c, text, citada ? citada.msgId : null);
     limparCitacao();
+    if (resultado && typeof resultado.id === "string" && resultado.id) msg.msgId = resultado.id;
     msg.envio = "sent";
   } catch (e) {
     msg.envio = "failed";
