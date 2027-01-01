@@ -87,17 +87,20 @@
     else { state.view = "elma"; state.sector = "all"; }
   }
 
-  async function carregar() {
+  async function carregar(leve) {
+    /* Leve (ciclo rápido): só chamados + mensagens recentes.
+       Completo (abertura): configurações, usuários e cadastros também. */
+    var vazio = Promise.resolve({ data: null });
     var [setores, usuarios, cadastros, respostas, config, regras, chamados, mensagens] =
       await comTimeout(Promise.all([
-        client.from("elma_setores").select("*").eq("ativo", true).order("ordem"),
-        client.from("elma_usuarios").select("*").order("primeiro_nome"),
-        client.from("elma_cadastros").select("*").eq("status", "pendente").order("created_at", { ascending: false }),
-        client.from("elma_respostas_rapidas").select("*").order("ordem"),
-        client.from("elma_config").select("*"),
-        client.from("elma_direcionamento").select("*").order("ordem"),
+        leve ? vazio : client.from("elma_setores").select("*").eq("ativo", true).order("ordem"),
+        leve ? vazio : client.from("elma_usuarios").select("*").order("primeiro_nome"),
+        leve ? vazio : client.from("elma_cadastros").select("*").eq("status", "pendente").order("created_at", { ascending: false }),
+        leve ? vazio : client.from("elma_respostas_rapidas").select("*").order("ordem"),
+        leve ? vazio : client.from("elma_config").select("*"),
+        leve ? vazio : client.from("elma_direcionamento").select("*").order("ordem"),
         client.from("elma_chamados").select("*").order("ultima_em", { ascending: false }).limit(120),
-        client.from("elma_mensagens").select("*").order("enviada_em", { ascending: false }).limit(2000),
+        client.from("elma_mensagens").select("*").order("enviada_em", { ascending: false }).limit(leve ? 800 : 2000),
       ]), 12000, "fila");
     if (setores.data && setores.data.length) {
       SECTORS = setores.data.map(function (s) { return s.nome; });
@@ -140,11 +143,19 @@
           ? (c.assumido_email.toLowerCase() === meuEmail ? "human-me" : "human-other")
           : c.status,
         owner: c.assumido_por || c.responsavel,
-        unread: c.nao_lidas || 0, time: hora(c.ultima_em),
+        unread: c.nao_lidas || 0, ultimaEm: c.ultima_em || "", time: hora(c.ultima_em),
         preview: c.ultima_mensagem, messages: porChat[(c.canal || "elma") + "|" + c.chat_id] || [],
         events: [{ text: c.canal === "rh" ? "Conversa do número do RH" : (c.status === "waiting" ? "Aguardando humano" : "Com a ELMA"),
                    time: hora(c.ultima_em), kind: c.status === "waiting" ? "hot" : "" }] };
     });
+    /* Lida no aparelho continua lida após sincronizar (o banco não
+       guarda leitura por pessoa); mensagem mais nova volta a destacar. */
+    try {
+      var lidas = JSON.parse(localStorage.getItem("painel_lidas") || "{}");
+      conversations.forEach(function (c) {
+        if (lidas[c.id] && (!c.ultimaEm || lidas[c.id] >= c.ultimaEm)) c.unread = 0;
+      });
+    } catch (e) {}
     /* Espelhamento WAHA: parte do histórico do RH está copiada no WAHA da
        ELMA (mesmos IDs de mensagem). Conversa ELMA com 3+ mensagens
        idênticas às do RH e nenhuma mensagem própria depois da última
@@ -180,8 +191,38 @@
     detectarNovidades();
     carregado = true;
     renderAll(true); fillSignupSectors();
+    salvarSnapshot();
   }
 
+
+  /* Cache-first: última fila salva no aparelho abre instantânea;
+     a sincronização atualiza por trás. */
+  function salvarSnapshot(){
+    try{
+      var snap = conversations.slice(0,90).map(function(c){
+        var copia = Object.assign({}, c);
+        copia.messages = (c.messages||[]).slice(-12).map(function(m){
+          return Object.assign({}, m, { text: String(m.text||"").slice(0,600) });
+        });
+        copia.preview = String(c.preview||"").slice(0,300);
+        return copia;
+      });
+      localStorage.setItem("painel_snapshot", JSON.stringify({ em: Date.now(), conversas: snap }));
+    }catch(e){}
+  }
+  function restaurarSnapshot(){
+    try{
+      var bruto = localStorage.getItem("painel_snapshot"); if(!bruto) return false;
+      var snap = JSON.parse(bruto);
+      if(!snap.conversas || !snap.conversas.length) return false;
+      conversations = snap.conversas;
+      aplicarAbaInicial();
+      var vis = scopedConversations();
+      if(vis.length) state.selectedId = vis[0].id;
+      renderAll(true);
+      return true;
+    }catch(e){ return false; }
+  }
 
   /* ---------- Notificações (aparelho, com painel aberto/em segundo plano) ----------
      Sem servidor de push: com o app totalmente fechado o aviso não chega;
@@ -309,20 +350,36 @@
     toast(notifAtiva()?"Permissões ativadas neste aparelho.":"Confira as instruções e ative nas configurações do aparelho.");
   });
   document.addEventListener("visibilitychange",function(){
-    if(document.visibilityState==="visible" && meuEmail) checarPermissoes();
+    if(document.visibilityState==="visible" && meuEmail){ checarPermissoes(); cicloRapido(); }
   });
   /* Atualização periódica com painel aberto: fila a cada 60s e WAHA a cada 3 min. */
-  var ciclos=0;
-  setInterval(async function(){
+  /* Ciclo rápido: sincronização incremental do WAHA + fila leve a cada
+     20s (antes: WAHA a cada 3 min — mensagem nova demorava minutos).
+     Realtime do banco avisa na hora quando a sincronização grava algo. */
+  async function cicloRapido(){
     if(!meuEmail || atualizando) return;
     var campo=document.getElementById("composerInput");
-    if(campo && campo.value.trim()) return; /* não apaga o que está sendo escrito */
-    atualizando=true; ciclos++;
+    if(campo && campo.value.trim()) return;
+    atualizando=true;
     try{
-      if(ciclos%3===0) await comTimeout(client.functions.invoke("elma-waha-sync"),30000,"waha");
-      await carregar();
+      await comTimeout(client.functions.invoke("elma-waha-sync",{body:{modo:"rapido"}}),30000,"waha");
+      await carregar(true);
     }catch(e){} finally{ atualizando=false; }
-  },60000);
+  }
+  setInterval(cicloRapido,20000);
+  var realtimeTimer=null;
+  try{
+    client.channel("painel-elma-fila")
+      .on("postgres_changes",{event:"*",schema:"public",table:"elma_chamados"},function(){
+        clearTimeout(realtimeTimer);
+        realtimeTimer=setTimeout(function(){ if(meuEmail && !atualizando) carregar(true).catch(function(){}); },600);
+      })
+      .on("postgres_changes",{event:"INSERT",schema:"public",table:"elma_mensagens"},function(){
+        clearTimeout(realtimeTimer);
+        realtimeTimer=setTimeout(function(){ if(meuEmail && !atualizando) carregar(true).catch(function(){}); },600);
+      })
+      .subscribe();
+  }catch(e){}
 
   /* Salva as configurações (etapa 1) sempre que a administração muda algo. */
   async function salvarConfig() {
@@ -372,7 +429,8 @@
     esconderErroCarregamento();
     try {
       setProgresso(35, "Carregando suas conversas…");
-      await carregar(); /* última fila salva: splash sai aqui, WAHA atualiza atrás */
+      if (restaurarSnapshot()) concluirProgresso(); /* cache instantâneo */
+      await carregar();
       concluirProgresso();
     } catch (e) {
       mostrarErroCarregamento("A fila demorou demais para carregar. Confira a internet e tente de novo, ou continue para ver o painel.");
@@ -381,10 +439,11 @@
     try {
       var r = await comTimeout(client.functions.invoke("elma-waha-sync"), 30000, "waha");
       if (r.error) throw r.error;
-      await carregar();
-      toast("Filas atualizadas: ELMA " + ((r.data && r.data.canais && r.data.canais.elma) || 0) + " · RH " + ((r.data && r.data.canais && r.data.canais.rh) || 0) + " conversas.");
+      await carregar(true);
     } catch (e) {
-      toast("Não consegui atualizar do WAHA agora; mostrando a última fila sincronizada.");
+      /* Sem alarde: a fila salva continua na tela e o ciclo rápido
+         tenta de novo em 20s. Só avisa se não há nada para mostrar. */
+      if (!conversations.length) toast("Não consegui atualizar do WAHA agora.");
     }
   }
   document.getElementById("loadingRetry").addEventListener("click", function () { sincronizar(); });

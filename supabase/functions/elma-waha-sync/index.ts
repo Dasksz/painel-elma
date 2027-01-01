@@ -97,19 +97,22 @@ Deno.serve(async (req) => {
     return null;
   };
 
+  const rapido = body?.modo === "rapido";
+  const t0 = Date.now();
   const resultado: Record<string, number | string> = {};
   await Promise.all(canais().map(async (canal) => {
     try {
-      resultado[canal.nome] = await sincronizarCanal(supabase, canal, setorDe);
+      resultado[canal.nome] = await sincronizarCanal(supabase, canal, setorDe, rapido);
     } catch (e) {
       resultado[canal.nome] = `erro: ${e instanceof Error ? e.message : e}`;
     }
   }));
+  resultado.ms = Date.now() - t0;
   // Espelhamento: histórico do RH copiado no WAHA da ELMA (mesmos IDs de
   // mensagem). Cópia ELMA sem mensagem própria depois da última idêntica
   // sai das tabelas do painel (nada é apagado no WAHA); RH é a origem.
   try {
-    resultado.espelhadas_ocultadas = await ocultarEspelhadas(supabase);
+    resultado.espelhadas_ocultadas = rapido ? 0 : await ocultarEspelhadas(supabase);
   } catch (e) {
     resultado.espelhadas_ocultadas = `erro: ${e instanceof Error ? e.message : e}`;
   }
@@ -124,6 +127,7 @@ async function sincronizarCanal(
   supabase: ReturnType<typeof createClient>,
   canal: Canal,
   setorDe: (texto: string) => string | null,
+  rapido = false,
 ): Promise<number> {
   const headers = { "X-Api-Key": canal.key };
   const res = await fetch(`${canal.base}/api/default/chats/overview?limit=50`, { headers });
@@ -133,7 +137,7 @@ async function sincronizarCanal(
   // Nome só quando há certeza: contato salvo na agenda (name).
   // Pushname NÃO é usado (decisão do Daniel, 31/12).
   const nomes = new Map<string, string>();
-  try {
+  if (!rapido) try {
     const cres = await fetch(`${canal.base}/api/contacts/all?session=default&limit=1000`, { headers });
     if (cres.ok) {
       for (const c of await cres.json()) {
@@ -150,7 +154,7 @@ async function sincronizarCanal(
   // Quem assumiu pelo painel não é sobrescrito pela sincronização;
   // pausa vencida (sem atividade) devolve a conversa automaticamente.
   const { data: existentes } = await supabase.from("elma_chamados")
-    .select("chat_id,assumido_por,assumido_email,ultima_atividade_humano,telefone")
+    .select("chat_id,assumido_por,assumido_email,ultima_atividade_humano,telefone,nome,ultima_em,status,ultima_mensagem,setor")
     .eq("canal", canal.nome);
   const assumidos = new Map((existentes ?? []).map((c: any) => [c.chat_id, c]));
   const { data: cfgRetorno } = await supabase.from("elma_config")
@@ -158,6 +162,7 @@ async function sincronizarCanal(
   const retornoMin = Number(cfgRetorno?.valor ?? 15) || 15;
 
   let sincronizados = 0;
+  const linhasAlteradas: Record<string, unknown>[] = [];
   const fila = [...chats];
   async function trabalhador() {
    while (fila.length) {
@@ -183,10 +188,10 @@ async function sincronizarCanal(
       });
       assumido = null;
     }
-    const { error } = await supabase.from("elma_chamados").upsert({
+    const linha = {
       canal: canal.nome,
       chat_id: chatId,
-      nome: nomeDe(chatId),
+      nome: nomeDe(chatId) || atual?.nome || "",
       telefone: chatId.split("@")[0],
       setor: canal.nome === "rh" ? "RH" : setorDe(last.body ?? ""),
       status: assumido ? "human" : (aguardando ? "waiting" : (canal.nome === "rh" ? "human-other" : "bot")),
@@ -195,9 +200,18 @@ async function sincronizarCanal(
         (last.body ?? (last.hasMedia ? "[mídia]" : "")),
       ultima_em: last.timestamp ? new Date(last.timestamp * 1000).toISOString() : null,
       sincronizado_em: new Date().toISOString(),
-    }, { onConflict: "canal,chat_id" });
-    if (error) continue;
+    };
+    // Só grava quem mudou (antes: 85 upserts por ciclo, um a um).
+    const mudou = !atual || atual.ultima_em !== linha.ultima_em ||
+      atual.status !== linha.status || atual.ultima_mensagem !== linha.ultima_mensagem ||
+      (linha.nome && atual.nome !== linha.nome);
+    if (mudou) linhasAlteradas.push(linha);
     sincronizados++;
+    // Incremental: sem mensagem nova desde a última sincronização,
+    // não busca o histórico de novo (era o custo maior do ciclo).
+    const tsNovo = last.timestamp ? last.timestamp * 1000 : 0;
+    const tsBanco = atual?.ultima_em ? new Date(atual.ultima_em).getTime() : 0;
+    if (atual && tsNovo && tsNovo <= tsBanco) continue;
 
     const mres = await fetch(
       `${canal.base}/api/default/chats/${encodeURIComponent(chatId)}/messages?limit=20&downloadMedia=true`,
@@ -243,6 +257,9 @@ async function sincronizarCanal(
    }
   }
   await Promise.all(Array.from({ length: 8 }, trabalhador));
+  if (linhasAlteradas.length) {
+    await supabase.from("elma_chamados").upsert(linhasAlteradas, { onConflict: "canal,chat_id" });
+  }
   return sincronizados;
 }
 
