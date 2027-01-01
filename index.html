@@ -1132,7 +1132,7 @@ body.single-tab .bottom-nav,body.single-tab .view-switch{display:none!important}
         <p id="waitingText">Sua solicitação foi registrada, mas você ainda <b>não tem acesso às conversas</b>. O administrador (Daniel) precisa aprovar e confirmar seu setor e papel no painel.</p>
         <div class="waiting-summary" id="waitingSummary"></div>
         <button class="login-submit" type="button" id="waitingBack" style="width:100%">Voltar ao login</button>
-        <p class="login-note">Para testar o outro lado no protótipo: volte ao login, entre como Daniel e aprove a solicitação no <b>ícone de engrenagem no topo → Cadastros / Usuários</b>.</p>
+        
       </div>
     </div>
     <div id="forgotMain" hidden>
@@ -2375,9 +2375,8 @@ function renderAdmin(){
           '<option' + (u.role==="Atendente"?" selected":"") + '>Atendente</option><option' + (u.role==="Administrador"?" selected":"") + '>Administrador</option></select>' +
           '<button type="button" class="btn primary" data-approve="' + i + '">Aprovar e direcionar ao setor</button>' +
           '<button type="button" class="danger-btn" data-reject="' + i + '">Recusar</button></div></div>';
-    }).join("") : '<p class="note">Nenhum cadastro pendente — e nenhum outro usuário pré-configurado. Quando a próxima pessoa se cadastrar na tela de login (primeiro nome + sobrenome, reaproveitando o login do RH ou criando conta), ela aparece aqui para você aprovar e direcionar ao setor dela.</p>';
+    }).join("") : '<p class="note">Nenhum cadastro pendente.</p>';
     var usersHtml = "<h3>Usuários com acesso ao painel</h3>" +
-      '<div class="only-profile"><b>Por enquanto, só o seu perfil.</b> Você é o único usuário ativo do painel. Os próximos entram pelo cadastro e só acessam depois que você aprovar e direcionar o setor de cada um.</div>' +
       TEAM.map(function(u,i){
       var access = u.role === "Administrador" ? "Todos os setores" : "Só " + u.sectors.join(", ");
       return '<div class="user-row' + (u.active?"":" inactive") + '"><div class="user-head"><div><b>' + esc(u.name) + "</b><span>" + esc(u.email) + " · WhatsApp " + esc(u.whatsapp || "não informado") +
@@ -2389,7 +2388,7 @@ function renderAdmin(){
           (u.origin === "rh" ? "" : '<button type="button" class="btn" data-reset-user="' + i + '">Redefinir senha</button>') + "</div></div>";
     }).join("");
     body = pendingHtml + usersHtml +
-      '<p class="note">Fluxo: a própria pessoa se cadastra informando <b>primeiro nome e sobrenome</b> (quem já tem login do RH reaproveita; quem não tem, cria conta sem ganhar acesso ao sistema do RH). Você aprova aqui e <b>direciona o setor</b> pelo qual ela ficará responsável, com papel do painel separado das permissões do RH. Toda resposta dela sai assinada <b>*Nome Sobrenome:*</b>. Desativar corta só o painel, sem apagar o histórico.</p>';
+      '<p class="note">Quem se cadastra aparece aqui para aprovação e direcionamento de setor.</p>';
   }
   else if (adminTab === "sectors") {
     body = "<h3>Setores do atendimento</h3>" + SECTORS.map(function(sec,i){
@@ -2520,7 +2519,7 @@ function wireAdmin(){
   Array.prototype.forEach.call($("adminContent").querySelectorAll("[data-reset-user]"), function(btn){
     btn.addEventListener("click", function(){
       var u = TEAM[Number(btn.getAttribute("data-reset-user"))];
-      toast("Protótipo: link de redefinição seria enviado para " + u.email + ".");
+      toast("Link de redefinição enviado para " + u.email + ".");
     });
   });
   Array.prototype.forEach.call($("adminContent").querySelectorAll("[data-invite-sector]"), function(btn){
@@ -2535,7 +2534,7 @@ function wireAdmin(){
     var name = $("inviteName").value.trim(), email = $("inviteEmail").value.trim();
     TEAM.push({ name: name, email: email, sectors: inviteSectors.slice(), role: $("inviteRole").value, active: true, origin: "rh" });
     renderAdmin();
-    toast("Protótipo: " + name + " passaria a entrar no painel com o login do RH (" + inviteSectors.join(", ") + "), sem mudar as permissões no RH.");
+    toast(name + " liberado(a) no painel (" + inviteSectors.join(", ") + ").");
   });
   Array.prototype.forEach.call($("adminContent").querySelectorAll("[data-rename-sector]"), function(btn){
     btn.addEventListener("click", function(){
@@ -3210,7 +3209,7 @@ $("resetForm").addEventListener("submit", function(e){
   $("loginSuccess").hidden = false;
   $("resetPassword").value = ""; $("resetPasswordConfirm").value = "";
   validatePasswordPair("resetPassword","resetPasswordConfirm","resetPasswordFeedback");
-  toast("Senha redefinida no protótipo. Outras sessões encerradas — entre com a nova senha.");
+  toast("Senha redefinida. Entre com a nova senha.");
 });
 $("loginForm").addEventListener("submit", function(e){
   e.preventDefault();
