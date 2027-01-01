@@ -2011,14 +2011,26 @@ var QUICK = [
   "Obrigado pela paciência! Mais alguma coisa?"
 ];
 
+/* Rascunho por conversa, só na memória: fica enquanto o app está aberto
+   (trocar de conversa e voltar mantém), some ao enviar, ao apagar o texto
+   ou ao fechar/reabrir o app. Nada vai para localStorage/banco. */
+var rascunhosComposer = {};
+
 function renderComposer() {
   var c = selected();
   var zone = $("composerZone");
+  /* Redesenho no meio da digitação (mensagem nova/sync) não pode roubar
+     o foco nem o cursor de quem está escrevendo nesta conversa. */
+  var ativo = document.activeElement;
+  var focoComposer = ativo && ativo.id === "composerInput" && ativo.getAttribute("data-conv-id") === String(c.id)
+    ? { inicio: ativo.selectionStart, fim: ativo.selectionEnd } : null;
   if (c.canal === "rh" || c.status === "human-me") {
     if (replyToConvId !== c.id) limparCitacao();
     var citacao = replyToMsg ? '<div class="quoted-preview"><div style="flex:1;min-width:0"><b>Respondendo a ' + esc(replyToMsg.author || c.name) + '</b><span>' + esc(msgTextoCopia(replyToMsg).replace(/^\*[^*]+:\*\s*/, "")) + '</span></div><button type="button" id="cancelReply" aria-label="Cancelar citação">×</button></div>' : "";
+    var rascunho = rascunhosComposer[c.id] || "";
     zone.innerHTML = citacao +
-      '<div class="quick">' + QUICK.map(function (q, i) {
+      /* Atalhos só com a caixa vazia: digitou (ou tem rascunho), somem. */
+      '<div class="quick" id="quickReplies"' + (rascunho ? " hidden" : "") + ">" + QUICK.map(function (q, i) {
         return '<button type="button" data-quick="' + i + '">' + esc(q.length > 42 ? q.slice(0, 42) + "…" : q) + "</button>";
       }).join("") + "</div>" +
       '<div class="composer">' +
@@ -2033,14 +2045,30 @@ function renderComposer() {
     input.addEventListener("keydown", function (e) {
       if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); }
     });
-    input.addEventListener("input", function () {
+    function sincronizarComposer() {
       input.style.height = "auto";
       input.style.height = Math.min(input.scrollHeight, 130) + "px";
-      autoReturnSeconds = autoReturnMinutes * 60;
       var temTexto = !!input.value.trim();
       $("sendBtn").hidden = !temTexto;
       $("micBtn").hidden = temTexto;
+      var quick = $("quickReplies");
+      if (quick) quick.hidden = !!input.value;
+    }
+    input.addEventListener("input", function () {
+      if (input.value) rascunhosComposer[c.id] = input.value;
+      else delete rascunhosComposer[c.id];
+      autoReturnSeconds = autoReturnMinutes * 60;
+      sincronizarComposer();
     });
+    input.setAttribute("data-conv-id", String(c.id));
+    if (rascunho) {
+      input.value = rascunho;
+      sincronizarComposer();
+    }
+    if (focoComposer) {
+      input.focus();
+      try { input.setSelectionRange(focoComposer.inicio, focoComposer.fim); } catch (e) {}
+    }
     $("sendBtn").addEventListener("click", sendMessage);
     $("attachBtn").addEventListener("click", function () { $("attachInput").click(); });
     $("attachInput").addEventListener("change", function (e) {
@@ -3002,6 +3030,7 @@ async function sendMessage() {
   var msg = { from: "human", author: "Daniel César", text: text, time: nowTime(), sentAt: new Date().toISOString(), envio: "sending", otimista: true, quoted: citada ? { author: citada.author || c.name, text: msgTextoCopia(citada) } : null };
   c.messages.push(msg);
   c.preview = text; c.time = nowTime();
+  delete rascunhosComposer[c.id];
   input.value = ""; input.style.height = "auto";
   autoReturnSeconds = autoReturnMinutes * 60;
   renderAll(true);
@@ -3012,6 +3041,8 @@ async function sendMessage() {
     msg.envio = "sent";
   } catch (e) {
     msg.envio = "failed";
+    /* Envio falhou: o texto volta como rascunho, não se perde. */
+    if (!rascunhosComposer[c.id]) rascunhosComposer[c.id] = text;
     toast(e.message);
   }
   renderAll(true);
