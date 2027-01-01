@@ -916,28 +916,45 @@
         atualizar();
       }).catch(function () { msg("Não consegui ativar a proteção agora."); });
     });
-    var confirmarAudios = false;
-    document.getElementById("stClearAudios").addEventListener("click", function () {
-      if (!confirmarAudios) { confirmarAudios = true; this.textContent = "Confirmar limpeza"; return; }
-      confirmarAudios = false; this.textContent = "Limpar mídia";
-      window.painelAudioCacheLimpar().then(function () {
-        msg("Mídia apagada deste aparelho. Ao abrir uma conversa, baixa de novo.");
-        atualizar();
-      });
+    var pendente = null;
+    function confirmar(titulo, texto, acao) {
+      pendente = acao;
+      document.getElementById("stModalTitle").textContent = titulo;
+      document.getElementById("stModalText").textContent = texto;
+      document.getElementById("stOverlay").classList.add("open");
+    }
+    document.getElementById("stModalCancel").addEventListener("click", function () {
+      pendente = null;
+      document.getElementById("stOverlay").classList.remove("open");
     });
-    var confirmarCache = false;
+    document.getElementById("stModalConfirm").addEventListener("click", function () {
+      document.getElementById("stOverlay").classList.remove("open");
+      if (pendente) { var a = pendente; pendente = null; a(); }
+    });
+    document.getElementById("stClearAudios").addEventListener("click", function () {
+      confirmar("Apagar a mídia salva?",
+        "Apaga deste aparelho os áudios, imagens, figurinhas, vídeos e documentos já baixados. Nada some do WhatsApp nem do servidor: ao abrir a conversa, baixa de novo. Sessão e conversas continuam.",
+        function () {
+          window.painelAudioCacheLimpar().then(function () {
+            msg("Mídia apagada deste aparelho. Ao abrir uma conversa, baixa de novo.");
+            atualizar();
+          });
+        });
+    });
     document.getElementById("stClearCache").addEventListener("click", function () {
-      if (!confirmarCache) { confirmarCache = true; this.textContent = "Confirmar limpeza do cache"; return; }
-      confirmarCache = false; this.textContent = "Limpar cache do app";
-      var apagar = ("caches" in window)
-        ? caches.keys().then(function (nomes) {
-            return Promise.all(nomes.map(function (n) { return caches.delete(n); }));
-          })
-        : Promise.resolve();
-      apagar.then(function () {
-        msg("Cache do app limpo. Sessão e mídia salva continuam.");
-        atualizar();
-      }).catch(function () { msg("Não consegui limpar o cache agora."); });
+      confirmar("Limpar o cache do app?",
+        "Apaga só os arquivos da tela guardados pra abrir rápido. Na próxima abertura o app baixa de novo e pode demorar um pouco mais. Mídia salva, sessão e conversas continuam.",
+        function () {
+          var apagar = ("caches" in window)
+            ? caches.keys().then(function (nomes) {
+                return Promise.all(nomes.map(function (n) { return caches.delete(n); }));
+              })
+            : Promise.resolve();
+          apagar.then(function () {
+            msg("Cache do app limpo. Sessão e mídia salva continuam.");
+            atualizar();
+          }).catch(function () { msg("Não consegui limpar o cache agora."); });
+        });
     });
   })();
   function buscarMidia(canal, arquivo, tentativa) {
