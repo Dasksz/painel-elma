@@ -570,6 +570,10 @@ body.fwd-selecting .fwd-check{display:inline-flex}
 .list-row p{margin:0;flex:1;font-size:13.5px}
 .list-row input{flex:1;border:1px solid var(--line);border-radius:10px;background:var(--panel-2);color:var(--ink);padding:9px 11px;font:inherit;font-weight:600;min-width:0}
 .danger-btn{border:1px solid color-mix(in srgb,var(--red) 45%,var(--line));background:var(--panel);color:var(--red);border-radius:10px;font-weight:700;padding:7px 11px;font-size:12.5px}
+.edit-btn{border:1px solid var(--line);background:var(--panel-2);color:var(--ink);border-radius:10px;font-weight:700;padding:7px 11px;font-size:12.5px}
+.rule-edit{display:flex;gap:8px;flex-wrap:wrap;align-items:center;border:1px solid var(--green);border-radius:12px;padding:10px 12px;margin-bottom:8px;background:var(--panel)}
+.rule-edit input{flex:1 1 180px;min-width:0;border:1px solid var(--line);border-radius:10px;background:var(--panel-2);color:var(--ink);padding:9px 11px;font:inherit;font-weight:600}
+.rule-edit select{border:1px solid var(--line);border-radius:10px;background:var(--panel-2);color:var(--ink);padding:9px 11px;font:inherit;font-weight:600}
 @media (max-width:640px){.admin-form{grid-template-columns:1fr}}
 
 /* ---------- Login / criar conta / aguardando aprovação ---------- */
@@ -1300,6 +1304,7 @@ var routingRules = [
   { keyword: "boleto, pagamento, cobrança", sector: "Financeiro" }
 ];
 var adminTab = "overview";
+var editingRule = -1;
 var inviteSectors = ["RH"];
 function sectorCls(sec){ return "sector-" + sec.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,""); }
 function sectorPill(c){
@@ -2423,7 +2428,14 @@ function renderAdmin(){
   else if (adminTab === "routing") {
     body = "<h3>Regras de direcionamento por assunto</h3><p style='color:var(--muted);font-size:13px'>A ELMA tria pelo assunto e redireciona para a fila do setor certo na aba ELMA do painel; o responsável assume e responde pelo próprio número da ELMA (API/WAHA), assinado com nome e sobrenome — não por outro número. Sem regra que combine, fica na sub-aba Triagem · aguardando para o administrador encaminhar.</p>" +
       routingRules.map(function(r,i){
+        if (i === editingRule) {
+          return '<form class="rule-edit" id="ruleEditForm"><input id="ruleEditKeyword" required value="' + esc(r.keyword) + '" aria-label="Palavras do assunto" placeholder="Ex.: nota fiscal, devolução">' +
+            '<select id="ruleEditSector" aria-label="Setor de destino">' + SECTORS.map(function(sec){return "<option" + (sec===r.sector?" selected":"") + ">" + esc(sec) + "</option>";}).join("") + '</select>' +
+            '<button type="submit" class="btn primary">Salvar</button>' +
+            '<button type="button" class="edit-btn" data-cancel-rule="1">Cancelar</button></form>';
+        }
         return '<div class="list-row"><p>Se o assunto envolver <b>' + esc(r.keyword) + '</b> → setor <b>' + esc(r.sector) + '</b></p>' +
+          '<button type="button" class="edit-btn" data-edit-rule="' + i + '">Editar</button>' +
           '<button type="button" class="danger-btn" data-del-rule="' + i + '">Excluir</button></div>';
       }).join("") +
       '<form class="admin-form" id="ruleForm"><label>Palavras do assunto<input id="ruleKeyword" required placeholder="Ex.: nota fiscal, devolução"></label>' +
@@ -2594,9 +2606,29 @@ function wireAdmin(){
     renderStrip();
     toast("Retorno automático ao bot: " + autoReturnMinutes + " min sem atividade.");
   });
+  Array.prototype.forEach.call($("adminContent").querySelectorAll("[data-edit-rule]"), function(btn){
+    btn.addEventListener("click", function(){
+      editingRule = Number(btn.getAttribute("data-edit-rule"));
+      renderAdmin();
+      var inp = $("ruleEditKeyword"); if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+    });
+  });
+  var cancelRule = $("adminContent").querySelector("[data-cancel-rule]");
+  if (cancelRule) cancelRule.addEventListener("click", function(){ editingRule = -1; renderAdmin(); });
+  var ruleEditForm = $("ruleEditForm");
+  if (ruleEditForm) ruleEditForm.addEventListener("submit", function(e){
+    e.preventDefault();
+    var palavras = $("ruleEditKeyword").value.trim();
+    if (!palavras || editingRule < 0 || !routingRules[editingRule]) return;
+    routingRules[editingRule] = { keyword: palavras, sector: $("ruleEditSector").value };
+    editingRule = -1;
+    renderAdmin();
+    toast("Regra de direcionamento salva.");
+  });
   Array.prototype.forEach.call($("adminContent").querySelectorAll("[data-del-rule]"), function(btn){
     btn.addEventListener("click", function(){
       routingRules.splice(Number(btn.getAttribute("data-del-rule")),1);
+      editingRule = -1;
       renderAdmin();
       toast("Regra de direcionamento excluída.");
     });
