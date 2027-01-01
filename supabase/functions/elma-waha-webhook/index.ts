@@ -98,7 +98,7 @@ Deno.serve(async (req) => {
       ? supabase.from("elma_mensagens").select("id").eq("canal", "rh").eq("id", msgId).maybeSingle()
       : Promise.resolve({ data: null }),
     supabase.from("elma_chamados")
-      .select("nome,setor,status,assumido_por,assumido_email,nao_lidas,ultima_em")
+      .select("nome,setor,status,assumido_por,assumido_email,nao_lidas,ultima_em,resolvida_ate,reaberta_ate")
       .eq("canal", canal).eq("chat_id", chatId).maybeSingle(),
     supabase.from("elma_mensagens").select("id")
       .eq("canal", canal).eq("id", msgId).maybeSingle(),
@@ -140,7 +140,7 @@ Deno.serve(async (req) => {
     nome: atual?.nome ?? "",
     telefone: chatId.split("@")[0],
     setor,
-    status: assumido ? "human" : ((atual?.resolvida_ate && new Date(atual.resolvida_ate).getTime() >= new Date(enviadaEm).getTime()) ? "closed" : (aguardando ? "waiting" : (canal === "rh" ? "human-other" : (!fromMe && !encerramento ? "unanswered" : "bot")))),
+    status: assumido ? "human" : ((atual?.reaberta_ate && new Date(atual.reaberta_ate).getTime() >= new Date(enviadaEm).getTime()) ? (canal === "rh" || transferido ? "waiting" : "unanswered") : ((atual?.resolvida_ate && new Date(atual.resolvida_ate).getTime() >= new Date(enviadaEm).getTime()) ? "closed" : (aguardando ? "waiting" : (canal === "rh" ? "human-other" : (!fromMe && !encerramento ? "unanswered" : "bot"))))),
     responsavel: assumido ? (atual?.assumido_por ?? "Humano") : (aguardando ? "—" : rotulo),
     nao_lidas: fromMe ? 0 : (atual?.nao_lidas ?? 0) + 1,
     ultima_mensagem: (fromMe ? `${rotulo}: ` : "") + (texto || (p.hasMedia ? "[mídia]" : "")),

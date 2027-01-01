@@ -184,7 +184,7 @@
           ? (c.assumido_email.toLowerCase() === meuEmail ? "human-me" : "human-other")
           : c.status,
         owner: c.assumido_por || c.responsavel,
-        unread: c.nao_lidas || 0, ultimaEm: c.ultima_em || "", resolvidaAte: c.resolvida_ate || "", time: dataLista(c.ultima_em),
+        unread: c.nao_lidas || 0, ultimaEm: c.ultima_em || "", resolvidaAte: c.resolvida_ate || "", reabertaAte: c.reaberta_ate || "", time: dataLista(c.ultima_em),
         preview: String(c.ultima_mensagem||"").replace(/[*_~]/g,""), messages: porChat[(c.canal || "elma") + "|" + c.chat_id] || [],
         events: [{ text: c.canal === "rh" ? "Conversa do número do RH" : (c.status === "waiting" ? "Aguardando humano" : c.status === "unanswered" ? "Sem resposta" : "Com a ELMA"),
                    time: hora(c.ultima_em), kind: c.status === "waiting" ? "hot" : "" }] };
@@ -215,6 +215,14 @@
   }
 
     conversations.forEach(function (c) {
+      /* Marcada não resolvida manualmente até a última mensagem: volta
+         pra fila mesmo se o encerramento classificaria como respondida.
+         Mensagem nova (ultimaEm maior) volta à regra normal. */
+      if (c.reabertaAte && c.ultimaEm && c.reabertaAte >= c.ultimaEm &&
+          c.status !== "human-me" && c.status !== "human-other") {
+        if (c.status !== "waiting") c.status = c.canal === "rh" ? "waiting" : "unanswered";
+        return;
+      }
       if (c.status !== "waiting" && c.status !== "unanswered") return;
       /* Marcada resolvida manualmente até a última mensagem: fora da fila.
          Mensagem nova (ultimaEm maior) reabre sozinha. */

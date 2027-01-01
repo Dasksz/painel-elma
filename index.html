@@ -323,6 +323,8 @@ svg{flex:none}
 .btn.ghost-icon{padding:8px 11px}
 .btn.resolve-mini{width:34px;height:34px;min-height:34px;padding:0;border-radius:50%;display:grid;place-items:center;color:var(--green);border:1px solid var(--line);background:transparent}
 .btn.resolve-mini:hover,.btn.resolve-mini:active{background:var(--green-soft)}
+.btn.resolve-mini.unresolve{color:var(--amber)}
+.btn.resolve-mini.unresolve:hover,.btn.resolve-mini.unresolve:active{background:var(--amber-bg)}
 
 .control-strip{
   display:flex;align-items:center;gap:10px;padding:9px 16px;font-size:13px;font-weight:600;
@@ -1331,6 +1333,7 @@ function icon(name, size) {
     send: '<path d="M21 3 10.5 13.5M21 3l-6.8 18-3.7-7.5L3 9.8 21 3z"/>',
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     check: '<path d="m4 12.5 5 5L20 6.5"/>',
+    reopen: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
     archive: '<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/>',
     copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
     openChat: '<path d="M21 11.5a8.5 8.5 0 0 1-12.4 7.5L3 21l2-5.6A8.5 8.5 0 1 1 21 11.5z"/>',
@@ -1525,6 +1528,9 @@ function renderChatHead() {
   if (c.status === "waiting" || c.status === "unanswered") {
     mainAction += '<button type="button" class="btn resolve-mini" id="resolveBtn" aria-label="Marcar como resolvida" title="Marcar como resolvida">' +
       icon("check", 17) + '</button>';
+  } else if (c.status === "answered" || c.status === "closed") {
+    mainAction += '<button type="button" class="btn resolve-mini unresolve" id="unresolveBtn" aria-label="Marcar como não resolvida" title="Marcar como não resolvida — volta para aguardando resposta">' +
+      icon("reopen", 17) + '</button>';
   }
   if (c.canal !== "rh" && (c.status === "waiting" || c.status === "unanswered" || c.status === "bot")) {
     mainAction = '<button type="button" class="btn take" id="takeBtn">' + icon("hand") +
@@ -1551,6 +1557,7 @@ function renderChatHead() {
   $("detailsBtn").addEventListener("click", function () { if ($("details").classList.contains("open")) navClose("details"); else { $("details").classList.add("open"); navPush("details"); } });
   var take = $("takeBtn"); if (take) take.addEventListener("click", takeOver);
   var res = $("resolveBtn"); if (res) res.addEventListener("click", function () { markResolved(c); });
+  var unres = $("unresolveBtn"); if (unres) unres.addEventListener("click", function () { markUnresolved(c); });
   var rel = $("releaseBtn"); if (rel) rel.addEventListener("click", function () { $("overlay").classList.add("open"); navPush("overlay"); });
 }
 
@@ -2354,7 +2361,9 @@ function openCtxMenu(c, x, y) {
     '<button type="button" class="ctx-item" data-ctx="read" role="menuitem">' + icon(unread ? "mailOpen" : "mail") +
       (unread ? "Marcar como lida" : "Marcar como não lida") + "</button>" +
     ((c.status === "waiting" || c.status === "unanswered")
-      ? '<button type="button" class="ctx-item" data-ctx="resolve" role="menuitem">' + icon("check") + "Marcar como resolvida</button>" : "") +
+      ? '<button type="button" class="ctx-item" data-ctx="resolve" role="menuitem">' + icon("check") + "Marcar como resolvida</button>"
+      : (c.status === "answered" || c.status === "closed")
+      ? '<button type="button" class="ctx-item" data-ctx="unresolve" role="menuitem">' + icon("reopen") + "Marcar como não resolvida</button>" : "") +
     '<button type="button" class="ctx-item" data-ctx="copy" role="menuitem">' + icon("copy") + "Copiar número</button>" +
     '<button type="button" class="ctx-item" data-ctx="archive" role="menuitem">' + icon("archive") +
       (hidden ? "Desarquivar conversa" : "Arquivar conversa") + "</button>";
@@ -2375,6 +2384,7 @@ function openCtxMenu(c, x, y) {
       else if (action === "copy") copyNumber(convRef);
       else if (action === "archive") toggleArchive(convRef);
       else if (action === "resolve") markResolved(convRef);
+      else if (action === "unresolve") markUnresolved(convRef);
     });
   });
 }
@@ -2452,6 +2462,20 @@ async function markResolved(c) {
   c.events.unshift({ text: "Marcada como resolvida", time: nowTime(), kind: "ok" });
   renderAll(true);
   toast("Conversa de " + c.name + " resolvida — saiu do sem atendimento. Mensagem nova reabre.");
+}
+
+async function markUnresolved(c) {
+  if (!window.painelAcao) { toast("Carregando… tente de novo."); return; }
+  var r;
+  try { r = await window.painelAcao("unresolve", c); }
+  catch (e) { toast(e.message); return; }
+  c.status = (r && r.status) || (c.canal === "rh" ? "waiting" : "unanswered");
+  c.resolvidaAte = "";
+  c.reabertaAte = c.ultimaEm || new Date().toISOString();
+  c.events.unshift({ text: "Marcada como não resolvida", time: nowTime(), kind: "hot" });
+  renderAll(true);
+  toast("Conversa de " + c.name + " voltou para " +
+    (c.canal === "rh" ? "aguardando resposta." : c.status === "waiting" ? "aguardando humano." : "sem resposta."));
 }
 
 async function takeOver() {
