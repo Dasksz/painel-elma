@@ -799,6 +799,9 @@ svg{flex:none}
 .view-switch button{border-radius:14px}
 .search-wrap input{border-radius:999px}
 .bottom-nav{display:none}
+/* Usuário com uma só aba acessível: sem menu inferior nem seletor de abas. */
+body.single-tab .bottom-nav,body.single-tab .view-switch{display:none!important}
+@media (max-width:760px){body.single-tab{padding-bottom:0}body.single-tab .composer-zone{margin-bottom:0}}
 @media (max-width:760px){
   .view-switch{display:none}
   .composer-zone{margin-bottom:calc(72px + env(safe-area-inset-bottom,0px))}
@@ -2449,7 +2452,7 @@ fillSignupSectors();
 renderAll(false);
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/js/painel-elma-data.js?v=20261231v"></script>
+<script src="assets/js/painel-elma-data.js?v=20261231w"></script>
 <script>
 if ("serviceWorker" in navigator) {
   /* Atualização forçada: nunca ficar preso numa versão antiga em cache.

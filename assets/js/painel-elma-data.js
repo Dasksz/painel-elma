@@ -93,6 +93,11 @@
       return (u.email || "").toLowerCase() === meuEmail;
     });
     if (!eu) return;
+    /* Uma só aba acessível (sem RH e sem ser administrador): menu
+       inferior e seletor de abas somem — não há pra onde navegar. */
+    var duasAbas = eu.role === "Administrador" || (eu.sectors || []).indexOf("RH") !== -1;
+    document.body.classList.toggle("single-tab", !duasAbas);
+    if (!duasAbas && typeof state !== "undefined" && state.view === "rh") { state.view = "elma"; }
     var nome = eu.firstName || (eu.name || "").split(" ")[0] || "";
     var iniciais = ((eu.firstName || "").charAt(0) + (eu.lastName || "").charAt(0)).toUpperCase() || nome.charAt(0).toUpperCase();
     var av = document.getElementById("profileAvatar"), nm = document.getElementById("profileName"),
