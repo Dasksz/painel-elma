@@ -2547,7 +2547,14 @@ setInterval(function () {
 }, 1000);
 
 
+function fecharConfiguracoes(){
+  if (layerOpen("admin")) navClose("admin");
+  if (layerOpen("settings")) navClose("settings");
+  if (layerOpen("chat")) navClose("chat");
+  if (layerOpen("details")) navClose("details");
+}
 $("viewRhBtn").addEventListener("click", function(){
+  fecharConfiguracoes();
   state.view = "rh"; state.sector = "all"; try{localStorage.setItem("painel_view","rh");}catch(e){}
   var vis = scopedConversations();
   if (vis.length && vis.indexOf(selected()) === -1) state.selectedId = vis[0].id;
@@ -2555,6 +2562,7 @@ $("viewRhBtn").addEventListener("click", function(){
   
 });
 $("viewAllBtn").addEventListener("click", function(){
+  fecharConfiguracoes();
   state.view = "elma"; state.sector = "all"; try{localStorage.setItem("painel_view","elma");}catch(e){}
   var vis = scopedConversations();
   if (vis.length && vis.indexOf(selected()) === -1) state.selectedId = vis[0].id;
