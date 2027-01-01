@@ -356,8 +356,6 @@
     if(navigator.setAppBadge){ if(n) navigator.setAppBadge(n).catch(function(){}); else if(navigator.clearAppBadge) navigator.clearAppBadge().catch(function(){}); }
   }
   function avisar(titulo, corpo, tag){
-    var agora=new Date().toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
-    titulo=titulo+" · "+agora;
     somAviso(); badgeAviso();
     if(document.visibilityState==="visible") { toast(titulo+" — "+corpo); return; }
     if(!notifAtiva()) return;
@@ -405,8 +403,8 @@
         avisadas[ultimaCliente.msgId]=Date.now(); mudouAvisadas=true;
         var nomeCurto=/^[+\d\s()-]+$/.test(c.name||"") ? c.name
           : String(c.name||"").trim().split(/\s+/)[0].toLowerCase().replace(/^./,function(ch){return ch.toUpperCase();});
-        var tituloNotif=(ultimaCliente.time||"")+" · "+nomeCurto;
-        if(virouAguardando) avisar(tituloNotif, (c.preview||"Nova triagem na fila")+" ("+(c.canal==="rh"?"número do RH":c.sector)+")", "aguardando-"+c.id);
+        var tituloNotif="Nova mensagem - "+nomeCurto;
+        if(virouAguardando) avisar(tituloNotif, (c.preview||"Nova triagem na fila")+" ("+(c.canal==="rh"?"número do RH":c.sector)+") · "+(ultimaCliente.time||""), "aguardando-"+c.id);
         else avisar(tituloNotif, (ultimaCliente.text||"[mídia]")+" · "+(ultimaCliente.time||""), "msg-"+c.id);
       }
     });
