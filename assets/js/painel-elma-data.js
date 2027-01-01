@@ -151,7 +151,11 @@
         sentAt: m.enviada_em, canal: m.canal || "elma",
         mediaTipo: m.midia_tipo || "", mediaArquivo: m.midia_arquivo || "" });
     });
-    conversations = (chamados.data || []).map(function (c, i) {
+    conversations = (chamados.data || []).filter(function (c) {
+      /* Fantasma @lid sem mensagens não aparece (duplicada da real). */
+      return !(String(c.chat_id).endsWith("@lid") &&
+        !(porChat[(c.canal || "elma") + "|" + c.chat_id] || []).length);
+    }).map(function (c, i) {
       return { id: (c.canal || "elma") + "|" + c.chat_id, canal: c.canal || "elma", name: (c.nome && !/^[+\d\s()-]+$/.test(c.nome)) ? c.nome : formatarTelefone(c.telefone), business: c.telefone,
         phone: c.telefone, color: CORES[i % CORES.length], ticket: "",
         sector: c.setor || "Triagem", subject: c.assunto || "",
@@ -342,7 +346,7 @@
       c.messages.forEach(function(m){ if(m.from==="client") ultimaCliente=m; });
       var novaMsg = ultimaCliente && (!antes || antes.msg!==ultimaCliente.msgId);
       var virouAguardando = c.status==="waiting" && (!antes || antes.status!=="waiting");
-      if(virouAguardando) avisar("Aguardando humano · "+c.name, (c.preview||"Nova triagem na fila")+" ("+(c.canal==="rh"?"número do RH":c.sector)+")", "aguardando-"+c.id);
+      if(virouAguardando && ultimaCliente) avisar("Aguardando humano · "+c.name, (c.preview||"Nova triagem na fila")+" ("+(c.canal==="rh"?"número do RH":c.sector)+")", "aguardando-"+c.id);
       else if(novaMsg) avisar("Nova mensagem · "+c.name, ultimaCliente.text||"[mídia]", "msg-"+c.id);
     });
     notifBase=atual;
@@ -423,20 +427,24 @@
     try{
       await comTimeout(client.functions.invoke("elma-waha-sync",{body:{modo:"rapido"}}),30000,"waha");
       await carregar(true);
-    }catch(e){} finally{ atualizando=false; }
+    }catch(e){} finally{ atualizando=false; if(realtimePendente){ realtimePendente=false; agendarRecarga(); } }
   }
   setInterval(cicloRapido,180000);
-  var realtimeTimer=null;
+  /* Realtime: evento durante uma sincronização NÃO é descartado
+     (era a demora mesmo com app aberto) — recarrega logo depois. */
+  var realtimeTimer=null, realtimePendente=false;
+  function agendarRecarga(){
+    clearTimeout(realtimeTimer);
+    realtimeTimer=setTimeout(function(){
+      if(!meuEmail) return;
+      if(atualizando){ realtimePendente=true; return; }
+      carregar(true).catch(function(){});
+    },200);
+  }
   try{
     client.channel("painel-elma-fila")
-      .on("postgres_changes",{event:"*",schema:"public",table:"elma_chamados"},function(){
-        clearTimeout(realtimeTimer);
-        realtimeTimer=setTimeout(function(){ if(meuEmail && !atualizando) carregar(true).catch(function(){}); },600);
-      })
-      .on("postgres_changes",{event:"INSERT",schema:"public",table:"elma_mensagens"},function(){
-        clearTimeout(realtimeTimer);
-        realtimeTimer=setTimeout(function(){ if(meuEmail && !atualizando) carregar(true).catch(function(){}); },600);
-      })
+      .on("postgres_changes",{event:"*",schema:"public",table:"elma_chamados"},agendarRecarga)
+      .on("postgres_changes",{event:"INSERT",schema:"public",table:"elma_mensagens"},agendarRecarga)
       .subscribe();
   }catch(e){}
 

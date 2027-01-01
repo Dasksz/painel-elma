@@ -22,7 +22,36 @@ Deno.serve(async (req) => {
   if (!ev.startsWith("message")) return json({ ok: true, ignorado: ev });
   const p = body?.payload ?? {};
   const fromMe = p.fromMe === true;
-  const chatId = String(fromMe ? (p.to ?? "") : (p.from ?? ""));
+  let chatId = String(fromMe ? (p.to ?? "") : (p.from ?? ""));
+  // WhatsApp pode mandar @lid (identificador mascarado) em vez do
+  // telefone: sem resolver, nasce conversa fantasma duplicada e a
+  // mensagem some dela na sincronização. Resolve p/ @c.us real:
+  // 1) campos alternativos do payload; 2) API de LIDs do WAHA.
+  if (chatId.endsWith("@lid")) {
+    const alt = [p._data?.key?.remoteJidAlt, p._data?.key?.senderPn,
+      p._data?.Info?.SenderAlt, p._data?.Info?.RecipientAlt,
+      p.participantAlt, p.senderPn]
+      .map((x: unknown) => String(x ?? ""))
+      .find((x: string) => x.endsWith("@c.us") || x.endsWith("@s.whatsapp.net"));
+    if (alt) {
+      chatId = alt.split("@")[0].replace(/\D/g, "") + "@c.us";
+    } else {
+      const base = (Deno.env.get(canal === "rh" ? "WAHA_RH_BASE_URL" : "WAHA_BASE_URL") ?? "").replace(/\/$/, "");
+      const key = Deno.env.get(canal === "rh" ? "WAHA_RH_API_KEY" : "WAHA_API_KEY") ?? "";
+      try {
+        const r = await fetch(`${base}/api/default/lids/${encodeURIComponent(chatId)}`,
+          { headers: { "X-Api-Key": key }, signal: AbortSignal.timeout(5000) });
+        if (r.ok) {
+          const d = await r.json().catch(() => ({}));
+          const pn = String(d?.pn ?? "").split("@")[0].replace(/\D/g, "");
+          if (pn) chatId = pn + "@c.us";
+        }
+      } catch { /* sem mapa: tratado abaixo */ }
+    }
+    // Sem mapa não cria fantasma: a sincronização de segurança traz a
+    // conversa pelo número real.
+    if (chatId.endsWith("@lid")) return json({ ok: true, ignorado: "lid sem mapa", ms: Date.now() - t0 });
+  }
   if (!chatId || chatId.endsWith("@g.us") || chatId === "status@broadcast" ||
       !/@(c\.us|lid)$/.test(chatId)) {
     return json({ ok: true, ignorado: "chat" });

@@ -97,6 +97,11 @@ Deno.serve(async (req) => {
     return null;
   };
 
+  // Fantasmas @lid sem nenhuma mensagem (criados antes da resolução
+  // de LID no webhook) saem do painel; nada é apagado no WAHA.
+  try {
+    await supabase.rpc("elma_limpar_fantasmas_lid");
+  } catch { /* função pode não existir ainda */ }
   const rapido = body?.modo === "rapido";
   const t0 = Date.now();
   const resultado: Record<string, number | string> = {};
@@ -168,7 +173,10 @@ async function sincronizarCanal(
    while (fila.length) {
     const chat = fila.shift();
     const chatId: string = chat.id;
-    if (!chatId || chatId.endsWith("@g.us") || chatId === "status@broadcast") continue;
+    // @lid é identificador mascarado, não telefone: a conversa real
+    // vem pelo @c.us; aceitar o LID criava conversa fantasma duplicada.
+    if (!chatId || chatId.endsWith("@g.us") || chatId.endsWith("@lid") ||
+        chatId === "status@broadcast") continue;
     const last = chat.lastMessage ?? {};
     const aguardando = last.fromMe === false;
     const atual = assumidos.get(chatId);
@@ -205,7 +213,11 @@ async function sincronizarCanal(
     const mudou = !atual || atual.ultima_em !== linha.ultima_em ||
       atual.status !== linha.status || atual.ultima_mensagem !== linha.ultima_mensagem ||
       (linha.nome && atual.nome !== linha.nome);
-    if (mudou) linhasAlteradas.push(linha);
+    if (mudou && !atual) {
+      // Conversa nova: grava o chamado já, senão as mensagens abaixo
+      // falham na FK e a conversa abre vazia.
+      await supabase.from("elma_chamados").upsert(linha, { onConflict: "canal,chat_id" });
+    } else if (mudou) linhasAlteradas.push(linha);
     sincronizados++;
     // Incremental: sem mensagem nova desde a última sincronização,
     // não busca o histórico de novo (era o custo maior do ciclo).
@@ -357,11 +369,17 @@ async function acaoPainel(
   }
 
   // Trava de teste: em modo 'teste' só envia para números liberados.
+  // Compara ignorando o 9 opcional após o DDD: 5573981941146 e
+  // 557381941146 são o mesmo número (foi o bloqueio do teste).
+  const canonico = (n: unknown) => {
+    const d = String(n ?? "").replace(/\D/g, "");
+    return d.length === 13 && d.startsWith("55") && d[4] === "9"
+      ? d.slice(0, 4) + d.slice(5) : d;
+  };
   const envioLiberado = () => {
     if (cfg.get("envio_painel_modo") === "producao") return true;
     const lista = cfg.get("envio_teste_numeros");
-    return Array.isArray(lista) &&
-      lista.map((n: unknown) => String(n).replace(/\D/g, "")).includes(telefone);
+    return Array.isArray(lista) && lista.map(canonico).includes(canonico(telefone));
   };
 
   if (body.action === "release") {
