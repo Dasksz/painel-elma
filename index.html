@@ -1542,28 +1542,25 @@ function renderStrip() {
   var c = selected();
   var html = "";
   if (c.canal === "rh") {
-    html = icon("phone") + "<span>Conversa do <b>número do RH</b> — responda direto, sai assinado.</span>";
+    html = icon("phone") + "<span><b>Número do RH</b> · resposta assinada</span>";
     var stripRh = $("controlStrip");
     stripRh.className = "control-strip human";
     stripRh.innerHTML = html;
     return;
   }
   if (c.status === "bot") {
-    html = icon("bot") + "<span>A ELMA está atendendo esta conversa automaticamente.</span>" +
-      '<span class="spacer"></span><span>Assuma para responder como humano.</span>';
+    html = icon("bot") + "<span><b>ELMA atendendo</b></span>";
   } else if (c.status === "unanswered") {
-    html = icon("clock") + "<span>Mensagem sem resposta — sem transferência para humano.</span>" +
-      '<span class="spacer"></span><span>Assuma para responder.</span>';
+    html = icon("clock") + "<span><b>Sem resposta</b> · sem transferência</span>";
   } else if (c.status === "waiting") {
-    html = icon("clock") + "<span>Cliente aguardando atendimento humano.</span>" +
-      '<span class="spacer"></span><span>Assuma para responder.</span>';
+    html = icon("clock") + "<span><b>Aguardando atendimento humano</b></span>";
   } else if (c.status === "human-me") {
-    html = icon("hand") + "<span>Você está no controle · ELMA pausada nesta conversa.</span>" +
+    html = icon("hand") + "<span><b>Você assumiu</b> · ELMA pausada</span>" +
       '<span class="spacer"></span><span class="timer" id="autoReturn">volta à ELMA em ' + fmtCountdown() + " sem atividade</span>";
   } else if (c.status === "human-other") {
-    html = icon("hand") + "<span>" + esc(c.owner) + " está atendendo · ELMA pausada nesta conversa.</span>";
+    html = icon("hand") + "<span>" + esc(c.owner) + " assumiu · ELMA pausada</span>";
   } else {
-    html = icon("check") + "<span>Conversa encerrada. Se o cliente chamar de novo, um novo chamado é aberto.</span>";
+    html = icon("check") + "<span><b>Conversa encerrada</b></span>";
   }
   var strip = $("controlStrip");
   strip.className = "control-strip " + STATUS[c.status].cls;
@@ -1667,7 +1664,7 @@ function renderComposer() {
         return '<button type="button" data-quick="' + i + '">' + esc(q.length > 42 ? q.slice(0, 42) + "…" : q) + "</button>";
       }).join("") + "</div>" +
       '<div class="composer">' +
-        '<textarea id="composerInput" rows="1" placeholder="Responder como Daniel César…" aria-label="Escrever resposta"></textarea>' +
+        '<textarea id="composerInput" rows="1" placeholder="Mensagem" aria-label="Escrever resposta"></textarea>' +
         '<button type="button" class="send-btn" id="sendBtn" aria-label="Enviar mensagem">' + icon("send", 20) + "</button>" +
       "</div>";
     var input = $("composerInput");

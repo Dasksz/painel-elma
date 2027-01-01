@@ -56,6 +56,17 @@
     }, 450);
   }
 
+  function dataLista(iso) {
+    /* padrão WhatsApp: hoje = hora, ontem, dia da semana, depois data */
+    if (!iso) return "";
+    var d = new Date(iso), hoje = new Date();
+    var dia = function (x) { return x.getFullYear() + "-" + x.getMonth() + "-" + x.getDate(); };
+    if (dia(d) === dia(hoje)) return hora(iso);
+    var ontem = new Date(hoje); ontem.setDate(hoje.getDate() - 1);
+    if (dia(d) === dia(ontem)) return "Ontem";
+    if (hoje - d < 7 * 864e5) return d.toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", "");
+    return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit" });
+  }
   function hora(iso) {
     if (!iso) return "";
     var d = new Date(iso);
@@ -173,7 +184,7 @@
           ? (c.assumido_email.toLowerCase() === meuEmail ? "human-me" : "human-other")
           : c.status,
         owner: c.assumido_por || c.responsavel,
-        unread: c.nao_lidas || 0, ultimaEm: c.ultima_em || "", time: hora(c.ultima_em),
+        unread: c.nao_lidas || 0, ultimaEm: c.ultima_em || "", time: dataLista(c.ultima_em),
         preview: String(c.ultima_mensagem||"").replace(/[*_~]/g,""), messages: porChat[(c.canal || "elma") + "|" + c.chat_id] || [],
         events: [{ text: c.canal === "rh" ? "Conversa do número do RH" : (c.status === "waiting" ? "Aguardando humano" : c.status === "unanswered" ? "Sem resposta" : "Com a ELMA"),
                    time: hora(c.ultima_em), kind: c.status === "waiting" ? "hot" : "" }] };
