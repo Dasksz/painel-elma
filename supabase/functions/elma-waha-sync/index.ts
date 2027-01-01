@@ -213,8 +213,10 @@ async function sincronizarCanal(
 
   // Nome só quando há certeza: contato salvo na agenda (name).
   // Pushname NÃO é usado (decisão do Daniel, 31/12).
+  // Busca a agenda também no ciclo rápido: conversa nova criada pelo
+  // webhook/ciclo rápido ficava sem nome até reabrir o app (01/01).
   const nomes = new Map<string, string>();
-  if (!rapido) try {
+  try {
     const cres = await fetch(`${canal.base}/api/contacts/all?session=default&limit=1000`, { headers });
     if (cres.ok) {
       for (const c of await cres.json()) {
