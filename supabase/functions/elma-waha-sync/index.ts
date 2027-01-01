@@ -40,6 +40,16 @@ Deno.serve(async (req) => {
   }
 
   const body = await req.json().catch(() => ({}));
+  // Etapa 5: conta do Evolution sem aprovação no painel não sincroniza
+  // nem baixa mídia.
+  const { data: perfilPainel } = await supabase.from("elma_usuarios")
+    .select("email").ilike("email", (userData.user.email ?? "").toLowerCase())
+    .eq("ativo", true).maybeSingle();
+  if (!perfilPainel) {
+    return new Response(JSON.stringify({ error: "usuário sem acesso ao painel" }), {
+      status: 403, headers: { ...cors, "Content-Type": "application/json" },
+    });
+  }
 
   // Mídia sob demanda: busca o arquivo no WAHA do canal e devolve os bytes.
   // Só leitura, só usuário autenticado, caminho validado.
@@ -331,6 +341,11 @@ async function acaoPainel(
   const { data: chamado } = await supabase.from("elma_chamados")
     .select("*").eq("canal", canalNome).eq("chat_id", chatId).maybeSingle();
   if (!chamado) return json({ error: "chamado não encontrado" }, 404);
+  // Etapa 5: atendente só age no canal/setor dele; admin vê tudo.
+  const podeAgir = perfil.papel === "Administrador" ||
+    (canalNome === "rh" && (perfil.setores ?? []).includes("RH")) ||
+    (canalNome === "elma" && (!chamado.setor || (perfil.setores ?? []).includes(chamado.setor)));
+  if (!podeAgir) return json({ error: "esta conversa é de outro setor" }, 403);
   const telefone = String(chamado.telefone ?? chatId.split("@")[0]).replace(/\D/g, "");
   const agora = new Date().toISOString();
   const { data: cfgRows } = await supabase.from("elma_config").select("chave,valor");

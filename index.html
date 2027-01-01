@@ -1815,17 +1815,28 @@ function wireAdmin(){
       var u = pendingUsers[i];
       if (!u.sectors.length) { toast("Direcione " + u.firstName + " para um setor antes de aprovar — toque no setor pelo qual ela ficará responsável."); return; }
       u.role = $("adminContent").querySelector('[data-pending-role="' + i + '"]').value;
-      pendingUsers.splice(i,1);
-      TEAM.push({ firstName: u.firstName, lastName: u.lastName, name: u.name, email: u.email, whatsapp: u.whatsapp, sectors: u.sectors.slice(), role: u.role, active: true, origin: u.origin });
-      renderAdmin(); renderAll(true);
-      toast(u.name + " aprovado(a) e direcionado(a) para " + u.sectors.join(", ") + " como " + u.role + ". As respostas dela sairão assinadas *" + u.name + ":*");
+      var btnA = this; btnA.disabled = true;
+      window.painelAcesso({ action: "aprovar", cadastro_id: u.id, setores: u.sectors.slice(), papel: u.role })
+        .then(function (r) {
+          pendingUsers.splice(pendingUsers.indexOf(u),1);
+          TEAM.push({ firstName: u.firstName, lastName: u.lastName, name: u.name, email: u.email, whatsapp: u.whatsapp, sectors: u.sectors.slice(), role: u.role, active: true, origin: u.origin });
+          renderAdmin(); renderAll(true);
+          toast(u.name + " aprovado(a) para " + u.sectors.join(", ") + " como " + u.role + (r && r.convite_enviado ? ". Convite enviado por e-mail para criar a senha." : ". Já pode entrar com a senha do cadastro."));
+        })
+        .catch(function (e) { btnA.disabled = false; toast(e.message || "Não consegui aprovar agora."); });
     });
   });
   Array.prototype.forEach.call($("adminContent").querySelectorAll("[data-reject]"), function(btn){
     btn.addEventListener("click", function(){
-      var u = pendingUsers.splice(Number(btn.getAttribute("data-reject")),1)[0];
-      renderAdmin(); renderAll(true);
-      toast("Solicitação de " + u.name + " recusada. Sem acesso ao painel" + (u.origin === "rh" ? " — o login do RH dela continua como estava." : "."));
+      var u = pendingUsers[Number(btn.getAttribute("data-reject"))];
+      btn.disabled = true;
+      window.painelAcesso({ action: "recusar", cadastro_id: u.id })
+        .then(function () {
+          pendingUsers.splice(pendingUsers.indexOf(u),1);
+          renderAdmin(); renderAll(true);
+          toast("Solicitação de " + u.name + " recusada. Sem acesso ao painel.");
+        })
+        .catch(function (e) { btn.disabled = false; toast(e.message || "Não consegui recusar agora."); });
     });
   });
   Array.prototype.forEach.call($("adminContent").querySelectorAll("[data-user-sector]"), function(btn){
@@ -2426,7 +2437,7 @@ fillSignupSectors();
 renderAll(false);
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/js/painel-elma-data.js?v=20261231t"></script>
+<script src="assets/js/painel-elma-data.js?v=20261231u"></script>
 <script>
 if ("serviceWorker" in navigator) {
   /* Atualização forçada: nunca ficar preso numa versão antiga em cache.
