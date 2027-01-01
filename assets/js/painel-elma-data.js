@@ -339,17 +339,44 @@
       c.messages.forEach(function(m){ if(m.from==="client") ultimaCliente=m; });
       atual[c.id]={msg:ultimaCliente?ultimaCliente.msgId:null, status:c.status};
     });
-    if(!notifBase){ notifBase=atual; return; }
+    /* Dedupe persistente por ID: mensagem já avisada/visualizada
+       nunca avisa de novo, mesmo reabrindo o app ou ressincronizando. */
+    var avisadas={};
+    try{ avisadas=JSON.parse(localStorage.getItem("painel_avisadas")||"{}"); }catch(e){}
+    var mudouAvisadas=false;
+    conversations.forEach(function(c){
+      var u=null; c.messages.forEach(function(m){ if(m.from==="client") u=m; });
+      if(u && u.msgId && (c.unread===0) && !avisadas[u.msgId]){ avisadas[u.msgId]=Date.now(); mudouAvisadas=true; }
+    });
+    if(!notifBase){
+      conversations.forEach(function(c){
+        var u=null; c.messages.forEach(function(m){ if(m.from==="client") u=m; });
+        if(u && u.msgId && !avisadas[u.msgId]){ avisadas[u.msgId]=Date.now(); mudouAvisadas=true; }
+      });
+      notifBase=atual;
+      if(mudouAvisadas){ try{ localStorage.setItem("painel_avisadas",JSON.stringify(avisadas)); }catch(e){} }
+      return;
+    }
     conversations.forEach(function(c){
       var antes=notifBase[c.id];
       var ultimaCliente=null;
       c.messages.forEach(function(m){ if(m.from==="client") ultimaCliente=m; });
       var novaMsg = ultimaCliente && (!antes || antes.msg!==ultimaCliente.msgId);
       var virouAguardando = c.status==="waiting" && (!antes || antes.status!=="waiting");
-      if(virouAguardando && ultimaCliente) avisar("Aguardando humano · "+c.name, (c.preview||"Nova triagem na fila")+" ("+(c.canal==="rh"?"número do RH":c.sector)+")", "aguardando-"+c.id);
-      else if(novaMsg) avisar("Nova mensagem · "+c.name, ultimaCliente.text||"[mídia]", "msg-"+c.id);
+      var inedita = ultimaCliente && ultimaCliente.msgId && !avisadas[ultimaCliente.msgId];
+      if(inedita && (virouAguardando || novaMsg)){
+        avisadas[ultimaCliente.msgId]=Date.now(); mudouAvisadas=true;
+        if(virouAguardando) avisar("Aguardando humano · "+c.name, (c.preview||"Nova triagem na fila")+" ("+(c.canal==="rh"?"número do RH":c.sector)+")", "aguardando-"+c.id);
+        else avisar("Nova mensagem · "+c.name, ultimaCliente.text||"[mídia]", "msg-"+c.id);
+      }
     });
     notifBase=atual;
+    if(mudouAvisadas){
+      var ids=Object.keys(avisadas);
+      if(ids.length>600){ ids.sort(function(a,b){return avisadas[a]-avisadas[b];});
+        ids.slice(0,ids.length-600).forEach(function(k){ delete avisadas[k]; }); }
+      try{ localStorage.setItem("painel_avisadas",JSON.stringify(avisadas)); }catch(e){}
+    }
   }
   var notifBtn=document.getElementById("notifBtn");
   if(notifBtn) notifBtn.addEventListener("click", async function(){
