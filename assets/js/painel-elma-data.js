@@ -190,10 +190,38 @@
     else if (conversations.length && !conversations.some(function(c){return c.id===state.selectedId;})) state.selectedId = conversations[0].id;
     detectarNovidades();
     carregado = true;
+    abrirConversaDoLink();
     renderAll(true); fillSignupSectors();
     salvarSnapshot();
   }
 
+
+  /* Toque na notificação / link ?conv= abre a conversa certa,
+     trocando de aba e limpando filtros que poderiam escondê-la. */
+  var convDoLink = null;
+  try { convDoLink = new URLSearchParams(location.search).get("conv"); } catch (e) {}
+  if (navigator.serviceWorker) navigator.serviceWorker.addEventListener("message", function (e) {
+    if (e.data && e.data.tipo === "abrir-conversa") {
+      try { convDoLink = new URL(e.data.url, location.href).searchParams.get("conv"); } catch (err) {}
+      abrirConversaDoLink();
+    }
+  });
+  function abrirConversaDoLink(){
+    if (!convDoLink || !conversations.length) return;
+    var alvo = conversations.find(function(c){ return c.id === convDoLink; });
+    if (!alvo) {
+      var digitos = convDoLink.replace(/\D/g,"");
+      alvo = conversations.find(function(c){ return String(c.phone||"").replace(/\D/g,"") === digitos; });
+    }
+    if (!alvo) return;
+    convDoLink = null;
+    state.view = alvo.canal === "rh" ? "rh" : "elma";
+    state.sector = "all"; state.filter = "all"; state.query = "";
+    var busca = document.getElementById("search"); if (busca) busca.value = "";
+    try { history.replaceState(null, "", location.pathname); } catch (e) {}
+    if (typeof openConversation === "function") openConversation(alvo.id);
+    else { state.selectedId = alvo.id; renderAll(true); }
+  }
 
   /* Cache-first: última fila salva no aparelho abre instantânea;
      a sincronização atualiza por trás. */
@@ -263,7 +291,9 @@
     somAviso(); badgeAviso();
     if(document.visibilityState==="visible") { toast(titulo+" — "+corpo); return; }
     if(!notifAtiva()) return;
-    var opts={body:corpo, icon:"assets/icons/icon.svg", badge:"assets/icons/icon.svg", tag:tag, renotify:true, vibrate:[80,60,80]};
+    var convId=String(tag||"").replace(/^(aguardando|msg)-/,"");
+    var opts={body:corpo, icon:"assets/icons/icon.svg", badge:"assets/icons/icon.svg", tag:tag, renotify:true, vibrate:[80,60,80],
+      data:{url:"./?conv="+encodeURIComponent(convId)}};
     if(navigator.serviceWorker && navigator.serviceWorker.ready){
       navigator.serviceWorker.ready.then(function(reg){ reg.showNotification(titulo,opts); }).catch(function(){ try{new Notification(titulo,opts);}catch(e){} });
     } else { try{new Notification(titulo,opts);}catch(e){} }

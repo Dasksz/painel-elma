@@ -1241,7 +1241,10 @@ function visibleConversations() {
   return scopedConversations().filter(function (c) {
     if (!matchesFilter(c, state.filter)) return false;
     if (!q) return true;
-    return (c.name + " " + c.business + " " + c.phone + " " + c.subject).toLowerCase().indexOf(q) !== -1;
+    var texto = (c.name + " " + c.business + " " + c.phone + " " + c.subject).toLowerCase();
+    if (texto.indexOf(q) !== -1) return true;
+    var qDig = q.replace(/\D/g, "");
+    return qDig.length >= 4 && String(c.phone || "").replace(/\D/g, "").indexOf(qDig) !== -1;
   });
 }
 
@@ -2410,7 +2413,7 @@ fillSignupSectors();
 renderAll(false);
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/js/painel-elma-data.js?v=20261231j"></script>
+<script src="assets/js/painel-elma-data.js?v=20261231k"></script>
 <script>
 if ("serviceWorker" in navigator) {
   /* Atualização forçada: nunca ficar preso numa versão antiga em cache.

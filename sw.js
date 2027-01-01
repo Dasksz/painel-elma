@@ -1,6 +1,6 @@
-const CACHE = "painel-elma-v21";
+const CACHE = "painel-elma-v22";
 const CORE = ["./", "./index.html", "./manifest.webmanifest",
-  "./assets/js/painel-elma-data.js?v=20261231j",
+  "./assets/js/painel-elma-data.js?v=20261231k",
   "./assets/icons/icon.svg"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE)
@@ -26,8 +26,16 @@ self.addEventListener("fetch", (e) => {
 
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
-  e.waitUntil(clients.matchAll({ type: "window", includeUncontrolled: true }).then((lista) => {
-    for (const c of lista) { if ("focus" in c) return c.focus(); }
-    return clients.openWindow("./");
+  const destino = (e.notification.data && e.notification.data.url) || "./";
+  e.waitUntil(clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (lista) => {
+    for (const c of lista) {
+      if ("focus" in c) {
+        await c.focus();
+        if ("navigate" in c) { try { await c.navigate(destino); return; } catch (err) {} }
+        c.postMessage({ tipo: "abrir-conversa", url: destino });
+        return;
+      }
+    }
+    return clients.openWindow(destino);
   }));
 });
