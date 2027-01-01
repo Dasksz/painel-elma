@@ -119,9 +119,6 @@
     /* Uma só aba acessível (sem RH e sem ser administrador): menu
        inferior e seletor de abas somem — não há pra onde navegar. */
     var duasAbas = eu.role === "Administrador" || (eu.sectors || []).indexOf("RH") !== -1;
-    /* Atalho de encaminhar pra Colin: só Daniel (admin e criador). */
-    window.painelSouDanielAdmin = eu.role === "Administrador" && meuEmail === "danielcezar@primedistribuicaoba.com.br";
-    if (window.painelSouDanielAdmin && typeof renderChatHead === "function") { try { renderChatHead(); } catch (e) {} }
     document.body.classList.toggle("single-tab", !duasAbas);
     if (!duasAbas && typeof state !== "undefined" && state.view === "rh") { state.view = "elma"; }
     var nome = eu.firstName || (eu.name || "").split(" ")[0] || "";

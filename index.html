@@ -1019,7 +1019,7 @@ body.single-tab .bottom-nav,body.single-tab .view-switch{display:none!important}
     <header class="chat-head" id="chatHead"></header>
     <div class="control-strip" id="controlStrip"></div>
     <div class="messages" id="messages" aria-live="polite"></div>
-    <div class="fwd-bar" id="fwdBar"><span id="fwdCount">0 selecionadas</span><span class="spacer"></span><button type="button" class="fwd-cancel" id="fwdCancel">Cancelar</button><button type="button" class="fwd-go" id="fwdGo">Encaminhar pra Colin</button></div>
+    <div class="fwd-bar" id="fwdBar"><span id="fwdCount">0 selecionadas</span><span class="spacer"></span><button type="button" class="fwd-cancel" id="fwdCancel">Cancelar</button><button type="button" class="fwd-go" id="fwdGo">Encaminhar</button></div>
     <div class="composer-zone" id="composerZone"></div>
   </main>
 
@@ -1223,9 +1223,9 @@ body.single-tab .bottom-nav,body.single-tab .view-switch{display:none!important}
 <div class="ctx-backdrop" id="ctxBackdrop"></div>
 <div class="overlay" id="fwdOverlay" role="dialog" aria-modal="true" aria-labelledby="fwdTitle" style="z-index:98">
   <div class="modal">
-    <h2 id="fwdTitle">Encaminhar pra Colin</h2>
-    <p>Confira as mensagens e escreva sua pergunta. Compartilhe pro Muse ou copie e cole no chat principal.</p>
-    <textarea id="fwdQuestion" rows="3" placeholder="Sua pergunta pra Colin…" style="width:100%;border:1px solid var(--line);border-radius:11px;background:var(--panel);color:var(--ink);padding:10px 12px;font:inherit"></textarea>
+    <h2 id="fwdTitle">Encaminhar</h2>
+    <p>Confira as mensagens e compartilhe com quem quiser, ou copie.</p>
+    <textarea id="fwdQuestion" rows="3" placeholder="Adicionar uma mensagem (opcional)…" style="width:100%;border:1px solid var(--line);border-radius:11px;background:var(--panel);color:var(--ink);padding:10px 12px;font:inherit"></textarea>
     <div class="preview" id="fwdPreview" style="white-space:pre-wrap;max-height:38dvh;overflow:auto;margin-top:12px"></div>
     <div class="modal-actions">
       <button type="button" class="btn ghost" id="fwdClose">Voltar</button>
@@ -1587,7 +1587,7 @@ function renderChatHead() {
         'aria-pressed="' + unread + '" title="' + (unread ? "Marcar como lida" : "Marcar como não lida") + '">' +
         icon(unread ? "mailOpen" : "mail") + '<span class="btn-label">' + (unread ? "Marcar como lida" : "Marcar como não lida") + "</span></button>" +
       mainAction +
-      (window.painelSouDanielAdmin ? '<button type="button" class="icon-btn" id="fwdBtn" aria-label="Selecionar mensagens para encaminhar pra Colin" title="Encaminhar pra Colin">' + icon("forward", 20) + "</button>" : "") +
+      '<button type="button" class="icon-btn" id="fwdBtn" aria-label="Selecionar mensagens para encaminhar" title="Encaminhar">' + icon("forward", 20) + "</button>" +
       '<button type="button" class="icon-btn" id="detailsBtn" aria-label="Detalhes do chamado">' + icon("info", 20) + "</button>" +
     "</div>";
 
@@ -1693,8 +1693,8 @@ window.painelMidiaCarregou = function () { if (mensagensGrudadoFim) agendarRolar
     mensagensGrudadoFim = box.scrollHeight - box.scrollTop - box.clientHeight < 160;
   }, { passive: true });
 })();
-/* Encaminhar pra Colin (só Daniel admin): selecionar mensagens e
-   compartilhar/copiar pro chat principal do Muse com a pergunta. */
+/* Encaminhar (todos os usuários): selecionar mensagens e
+   compartilhar com quem quiser (ex.: Muse, se instalado) ou copiar. */
 var fwdSelecting = false, fwdSelected = {};
 function fwdMsgsOrdenadas() {
   return selected().messages.slice().sort(function (a, b) {
@@ -1708,7 +1708,6 @@ function fwdAtualizaBarra() {
   $("fwdGo").style.opacity = n ? "1" : ".5";
 }
 function startForwardSelect() {
-  if (!window.painelSouDanielAdmin) return;
   fwdSelecting = true; fwdSelected = {};
   document.body.classList.add("fwd-selecting");
   $("fwdBar").classList.add("open");
@@ -1732,7 +1731,7 @@ function fwdTexto() {
   var pergunta = ($("fwdQuestion").value || "").trim();
   return "Encaminhado do painel ELMA — conversa com " + c.name + " (" + c.phone + ", número do " +
     (c.canal === "rh" ? "RH" : "ELMA") + "):\n\n" + linhas.join("\n") +
-    (pergunta ? "\n\nMinha pergunta: " + pergunta : "");
+    (pergunta ? "\n\n" + pergunta : "");
 }
 function fwdAtualizaPreview() { $("fwdPreview").textContent = fwdTexto(); }
 document.addEventListener("click", function (e) {
@@ -2852,16 +2851,16 @@ $("fwdGo").addEventListener("click", function () {
 $("fwdQuestion").addEventListener("input", fwdAtualizaPreview);
 $("fwdClose").addEventListener("click", function () { navClose("fwd"); });
 $("fwdCopy").addEventListener("click", async function () {
-  try { await navigator.clipboard.writeText(fwdTexto()); toast("Copiado — cole no chat principal da Colin."); }
+  try { await navigator.clipboard.writeText(fwdTexto()); toast("Copiado."); }
   catch (e) { toast("Não consegui copiar neste aparelho."); }
 });
 $("fwdShare").addEventListener("click", async function () {
   var texto = fwdTexto();
   if (navigator.share) {
-    try { await navigator.share({ title: "Encaminhar pra Colin", text: texto }); stopForwardSelect(); navClose("fwd"); return; }
+    try { await navigator.share({ title: "Encaminhar", text: texto }); stopForwardSelect(); navClose("fwd"); return; }
     catch (e) { if (e && e.name === "AbortError") return; }
   }
-  try { await navigator.clipboard.writeText(texto); toast("Copiado — cole no chat principal da Colin."); }
+  try { await navigator.clipboard.writeText(texto); toast("Copiado."); }
   catch (e) { toast("Compartilhar não disponível neste aparelho."); }
 });
 $("attachCancel").addEventListener("click", function () { navClose("attach"); anexoAtual = null; });
