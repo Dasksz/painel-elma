@@ -2024,6 +2024,14 @@ function renderComposer() {
   var ativo = document.activeElement;
   var focoComposer = ativo && ativo.id === "composerInput" && ativo.getAttribute("data-conv-id") === String(c.id)
     ? { inicio: ativo.selectionStart, fim: ativo.selectionEnd } : null;
+  /* Erro/sync redesenhando a tela nunca apaga a digitação: captura o texto
+     atual da caixa (mesmo sem evento input, ex. IME/autocompletar) antes. */
+  var caixaAtual = $("composerInput");
+  if (caixaAtual && caixaAtual.getAttribute("data-conv-id")) {
+    var convCaixa = caixaAtual.getAttribute("data-conv-id");
+    if (caixaAtual.value) rascunhosComposer[convCaixa] = caixaAtual.value;
+    else delete rascunhosComposer[convCaixa];
+  }
   if (c.canal === "rh" || c.status === "human-me") {
     if (replyToConvId !== c.id) limparCitacao();
     var citacao = replyToMsg ? '<div class="quoted-preview"><div style="flex:1;min-width:0"><b>Respondendo a ' + esc(replyToMsg.author || c.name) + '</b><span>' + esc(msgTextoCopia(replyToMsg).replace(/^\*[^*]+:\*\s*/, "")) + '</span></div><button type="button" id="cancelReply" aria-label="Cancelar citação">×</button></div>' : "";
