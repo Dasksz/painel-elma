@@ -105,11 +105,11 @@ svg{flex:none}
   padding:0 5px;display:inline-grid;place-items:center;font-size:11px;font-weight:800;
   position:absolute;top:-7px;right:-7px;border:2px solid var(--navy);
 }
-.storage-box{padding:10px 12px 14px;font-size:13.5px;line-height:1.5}
-.storage-box .row{display:flex;justify-content:space-between;gap:10px;padding:3px 0}
-.storage-box .row b{text-align:right}
-.storage-box .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-.storage-box .acts button{flex:1;min-width:140px;padding:9px 10px;border-radius:10px;border:1px solid var(--line,#ccc);background:transparent;color:inherit;font:inherit;cursor:pointer}
+.storage-box{margin:2px 8px 10px;padding:10px 12px;font-size:13px;line-height:1.45;border:1px solid var(--line,#ccc);border-radius:14px}
+.storage-box .row{display:flex;justify-content:space-between;gap:10px;padding:2px 0}
+.storage-box .row b{text-align:right;white-space:nowrap}
+.storage-box .acts{display:flex;gap:8px;margin-top:10px}
+.storage-box .acts button{flex:1;padding:8px 6px;border-radius:10px;border:1px solid var(--line,#ccc);background:transparent;color:inherit;font:inherit;font-size:12.5px;cursor:pointer}
 .storage-box .acts button.danger{color:#d92d20;border-color:#d92d20}
 .settings-menu{
   position:absolute;right:0;top:calc(100% + 9px);width:min(292px,calc(100vw - 24px));
@@ -895,19 +895,16 @@ body.single-tab .bottom-nav,body.single-tab .view-switch{display:none!important}
               <span>Armazenamento<small id="storageStatus">Cache e dados neste aparelho</small></span>
             </button>
             <div class="storage-box" id="storageBox" hidden>
-              <div class="row"><span>Áudios salvos no aparelho</span><b id="stAudios">…</b></div>
-              <div class="row"><span>Limite dos áudios</span><b>50 MB · 300 · 90 dias</b></div>
-              <div class="row"><span>Cache do aplicativo</span><b id="stCache">…</b></div>
-              <div class="row"><span>Dados locais (sessão e fila)</span><b id="stDados">…</b></div>
-              <div class="row"><span>Total usado / espaço do app</span><b id="stTotal">…</b></div>
-              <div class="row"><span>Proteção contra limpeza do Android</span><b id="stPersist">…</b></div>
-              <p style="margin:8px 0 0;opacity:.8">Texto fica no servidor; áudio ouvido fica salvo só neste aparelho e sobrevive a fechar/reiniciar o app. Sem a proteção, o Android pode apagar o cache se faltar espaço.</p>
+              <div class="row"><span>Áudios</span><b id="stAudios">…</b></div>
+              <div class="row"><span>Imagens e figurinhas</span><b id="stImagens">…</b></div>
+              <div class="row"><span>App + dados locais</span><b><span id="stCache">…</span> + <span id="stDados">…</span></b></div>
+              <div class="row"><span>Proteção do Android</span><b id="stPersist">…</b></div>
               <div class="acts">
                 <button type="button" id="stPersistBtn">Ativar proteção</button>
-                <button type="button" id="stClearAudios">Limpar áudios</button>
-                <button type="button" id="stClearCache">Limpar cache do app</button>
+                <button type="button" id="stClearAudios">Limpar mídia</button>
+                <button type="button" id="stClearCache">Limpar cache</button>
               </div>
-              <p id="stMsg" style="margin:8px 0 0"></p>
+              <p id="stMsg" style="margin:6px 0 0;opacity:.8"></p>
             </div>
             <div class="settings-sep" aria-hidden="true"></div>
             <button class="settings-item" id="simulateBtn" type="button" role="menuitem">
@@ -2504,7 +2501,7 @@ fillSignupSectors();
 renderAll(false);
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/js/painel-elma-data.js?v=20261231aa"></script>
+<script src="assets/js/painel-elma-data.js?v=20261231ab"></script>
 <script>
 if ("serviceWorker" in navigator) {
   /* Atualização forçada: nunca ficar preso numa versão antiga em cache.

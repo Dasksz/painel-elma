@@ -750,13 +750,16 @@
   var midiaCache = {};
   var midiaFila = [];
   var midiaAtivas = 0;
-  /* Áudio salvo NO APARELHO (IndexedDB), não no banco: ouviu uma vez,
-     toca de novo sem baixar. Limite de 50 MB / 300 áudios / 90 dias,
-     com rotação apagando o menos usado — não pesa a memória do celular.
-     Estimativa pelo volume atual (~173 áudios/30 dias, ogg ~60-120 KB
-     cada): ~10-20 MB/mês, ou seja, o limite guarda uns 3 meses. */
-  var AUDIO_LIMITE_BYTES = 50 * 1024 * 1024;
-  var AUDIO_LIMITE_ITENS = 300;
+  /* Mídia salva NO APARELHO (IndexedDB), não no banco: áudio, imagem e
+     figurinha (webp) baixados uma vez abrem de novo sem baixar.
+     Limites por tipo, com rotação apagando o menos usado:
+     áudios 50 MB/300, imagens 100 MB/500, validade 90 dias. */
+  var MIDIA_LIMITES = {
+    audio: { bytes: 50 * 1024 * 1024, itens: 300 },
+    imagem: { bytes: 100 * 1024 * 1024, itens: 500 },
+  };
+  var AUDIO_LIMITE_BYTES = MIDIA_LIMITES.audio.bytes;
+  var AUDIO_LIMITE_ITENS = MIDIA_LIMITES.audio.itens;
   var AUDIO_VALIDADE_MS = 90 * 24 * 3600 * 1000;
   var audioDbPromise = null;
   function abrirAudioDb() {
@@ -797,9 +800,10 @@
         return item.blob;
       }).catch(function () { return null; });
   }
-  function audioCachePut(chave, blob) {
+  function audioCachePut(chave, blob, categoria) {
     if (!blob || blob.size > 10 * 1024 * 1024) return Promise.resolve();
-    var item = { chave: chave, blob: blob, bytes: blob.size, acesso: Date.now() };
+    var item = { chave: chave, blob: blob, bytes: blob.size, acesso: Date.now(),
+      categoria: categoria || "audio" };
     return audioTx("readwrite", function (st) { return st.put(item); })
       .then(function () { return audioCachePodar(); })
       .catch(function () {});
@@ -807,16 +811,20 @@
   function audioCachePodar() {
     return audioTx("readonly", function (st) { return st.getAll(); })
       .then(function (itens) {
-        itens = (itens || []).sort(function (a, b) { return a.acesso - b.acesso; });
-        var total = itens.reduce(function (s, i) { return s + (i.bytes || 0); }, 0);
         var apagar = [];
         var agora = Date.now();
-        while (itens.length && (agora - itens[0].acesso > AUDIO_VALIDADE_MS ||
-               total > AUDIO_LIMITE_BYTES || itens.length > AUDIO_LIMITE_ITENS)) {
-          var velho = itens.shift();
-          apagar.push(velho.chave);
-          total -= velho.bytes || 0;
-        }
+        Object.keys(MIDIA_LIMITES).forEach(function (cat) {
+          var lista = (itens || []).filter(function (i) { return (i.categoria || "audio") === cat; })
+            .sort(function (a, b) { return a.acesso - b.acesso; });
+          var total = lista.reduce(function (s, i) { return s + (i.bytes || 0); }, 0);
+          var lim = MIDIA_LIMITES[cat];
+          while (lista.length && (agora - lista[0].acesso > AUDIO_VALIDADE_MS ||
+                 total > lim.bytes || lista.length > lim.itens)) {
+            var velho = lista.shift();
+            apagar.push(velho.chave);
+            total -= velho.bytes || 0;
+          }
+        });
         if (!apagar.length) return;
         return audioTx("readwrite", function (st) {
           apagar.forEach(function (k) { st.delete(k); });
@@ -834,9 +842,16 @@
     return audioTx("readonly", function (st) { return st.getAll(); })
       .then(function (itens) {
         itens = itens || [];
+        var por = {};
+        Object.keys(MIDIA_LIMITES).forEach(function (cat) {
+          var lista = itens.filter(function (i) { return (i.categoria || "audio") === cat; });
+          por[cat] = { itens: lista.length,
+            bytes: lista.reduce(function (s, i) { return s + (i.bytes || 0); }, 0),
+            limiteBytes: MIDIA_LIMITES[cat].bytes, limiteItens: MIDIA_LIMITES[cat].itens };
+        });
         return { itens: itens.length,
           bytes: itens.reduce(function (s, i) { return s + (i.bytes || 0); }, 0),
-          limiteBytes: AUDIO_LIMITE_BYTES, limiteItens: AUDIO_LIMITE_ITENS };
+          limiteBytes: AUDIO_LIMITE_BYTES, limiteItens: AUDIO_LIMITE_ITENS, por: por };
       }).catch(function () { return { itens: 0, bytes: 0, limiteBytes: AUDIO_LIMITE_BYTES, limiteItens: AUDIO_LIMITE_ITENS }; });
   };
   /* Configurações > Armazenamento: ver cache/dados, proteção
@@ -875,20 +890,15 @@
       } catch (e) {}
       document.getElementById("stDados").textContent = fmt(dados);
       window.painelAudioCacheInfo().then(function (info) {
-        document.getElementById("stAudios").textContent =
-          info.itens + " áudios · " + fmt(info.bytes);
+        var a = info.por.audio, im = info.por.imagem;
+        document.getElementById("stAudios").textContent = a.itens + " · " + fmt(a.bytes) + " / 50 MB";
+        document.getElementById("stImagens").textContent = im.itens + " · " + fmt(im.bytes) + " / 100 MB";
         document.getElementById("storageStatus").textContent =
-          "Áudios: " + fmt(info.bytes) + " de 50 MB neste aparelho";
+          "Mídia: " + fmt(info.bytes) + " de 150 MB neste aparelho";
       });
       tamanhoCacheApp().then(function (n) {
         document.getElementById("stCache").textContent = fmt(n);
       });
-      if (navigator.storage && navigator.storage.estimate) {
-        navigator.storage.estimate().then(function (e) {
-          document.getElementById("stTotal").textContent =
-            fmt(e.usage || 0) + " / " + fmt(e.quota || 0);
-        }).catch(function () {});
-      }
       if (navigator.storage && navigator.storage.persisted) {
         navigator.storage.persisted().then(function (ok) {
           document.getElementById("stPersist").textContent = ok ? "Ativada" : "Não garantida";
@@ -913,10 +923,10 @@
     });
     var confirmarAudios = false;
     document.getElementById("stClearAudios").addEventListener("click", function () {
-      if (!confirmarAudios) { confirmarAudios = true; this.textContent = "Confirmar limpeza dos áudios"; return; }
-      confirmarAudios = false; this.textContent = "Limpar áudios";
+      if (!confirmarAudios) { confirmarAudios = true; this.textContent = "Confirmar limpeza"; return; }
+      confirmarAudios = false; this.textContent = "Limpar mídia";
       window.painelAudioCacheLimpar().then(function () {
-        msg("Áudios apagados deste aparelho. Ao abrir uma conversa, eles baixam de novo.");
+        msg("Mídia apagada deste aparelho. Ao abrir uma conversa, baixa de novo.");
         atualizar();
       });
     });
@@ -930,7 +940,7 @@
           })
         : Promise.resolve();
       apagar.then(function () {
-        msg("Cache do aplicativo limpo. A sessão e os áudios salvos continuam; o app recarrega os arquivos ao abrir.");
+        msg("Cache do app limpo. Sessão e mídia salva continuam.");
         atualizar();
       }).catch(function () { msg("Não consegui limpar o cache agora."); });
     });
@@ -994,15 +1004,16 @@
       }
       midiaFila.push(function () {
         var ehAudio = tipo.startsWith("audio/");
+        var categoria = ehAudio ? "audio" : (tipo.startsWith("image/") ? "imagem" : null);
         var promessa = midiaCache[chave]
           ? Promise.resolve(midiaCache[chave])
-          : (ehAudio ? audioCacheGet(chave) : Promise.resolve(null)).then(function (salvo) {
+          : (categoria ? audioCacheGet(chave) : Promise.resolve(null)).then(function (salvo) {
               if (salvo) {
                 midiaCache[chave] = URL.createObjectURL(salvo);
                 return midiaCache[chave];
               }
               return buscarMidia(canal, arquivo, 1).then(function (blob) {
-                if (ehAudio) audioCachePut(chave, blob);
+                if (categoria) audioCachePut(chave, blob, categoria);
                 midiaCache[chave] = URL.createObjectURL(blob);
                 return midiaCache[chave];
               });
