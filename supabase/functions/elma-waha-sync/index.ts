@@ -65,14 +65,14 @@ Deno.serve(async (req) => {
     // espelhado entre os WAHA), o outro canal.
     const ordem = [canal, ...canais().filter((c) => c.nome !== canal.nome)];
     let ultimoStatus = 0;
-    for (const c of ordem) {
+    const baixar = async (c: Canal, caminho: string) => {
       try {
-        const r = await fetch(`${c.base}${arquivo}`, {
+        const r = await fetch(`${c.base}${caminho}`, {
           headers: { "X-Api-Key": c.key },
           signal: AbortSignal.timeout(30000),
         });
         ultimoStatus = r.status;
-        if (!r.ok) continue;
+        if (!r.ok) return null;
         const bytes = await r.arrayBuffer();
         return new Response(bytes, {
           headers: {
@@ -82,7 +82,45 @@ Deno.serve(async (req) => {
             "Cache-Control": "private, max-age=3600",
           },
         });
-      } catch { ultimoStatus = 0; }
+      } catch { ultimoStatus = 0; return null; }
+    };
+    for (const c of ordem) {
+      const resp = await baixar(c, arquivo);
+      if (resp) return resp;
+    }
+    // WAHA apaga o arquivo poucos minutos depois (WHATSAPP_FILES_LIFETIME,
+    // padrão 180s): rebaixa a mensagem com downloadMedia=true, o que
+    // regenera o arquivo, e tenta de novo. Era o "[mídia não carregou]"
+    // em conversa antiga (Reinaldo, 31/12).
+    const { data: msgRows } = await supabase.from("elma_mensagens")
+      .select("canal,id,chat_id").eq("midia_arquivo", arquivo).limit(4);
+    for (const row of msgRows ?? []) {
+      const c = canais().find((x) => x.nome === row.canal) ?? canal;
+      const headers = { "X-Api-Key": c.key };
+      const chatEnc = encodeURIComponent(row.chat_id);
+      // Mensagem individual primeiro; se o WAHA recusar (id @lid),
+      // lista recente da conversa, que também regenera os arquivos.
+      for (const url of [
+        `${c.base}/api/default/chats/${chatEnc}/messages/${encodeURIComponent(row.id)}?downloadMedia=true`,
+        `${c.base}/api/default/chats/${chatEnc}/messages?limit=30&downloadMedia=true`,
+      ]) {
+        try {
+          const r = await fetch(url, { headers, signal: AbortSignal.timeout(25000) });
+          const data = await r.json().catch(() => null);
+          const lista = Array.isArray(data) ? data : (data ? [data] : []);
+          for (const m of lista) {
+            if (String(m?.id) !== String(row.id) || !m?.media?.url) continue;
+            let novo = "";
+            try { novo = new URL(m.media.url).pathname; } catch { novo = ""; }
+            if (/^\/api\/files\/default\/[\w.-]+$/.test(novo)) {
+              const resp = await baixar(c, novo);
+              if (resp) return resp;
+            }
+          }
+        } catch { /* timeout pode ter regenerado mesmo assim */ }
+        const resp = await baixar(c, arquivo);
+        if (resp) return resp;
+      }
     }
     return new Response(JSON.stringify({ error: `WAHA ${ultimoStatus}` }), {
       status: 502, headers: { ...cors, "Content-Type": "application/json" },
