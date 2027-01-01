@@ -2068,6 +2068,11 @@ function renderComposer() {
       autoReturnSeconds = autoReturnMinutes * 60;
       sincronizarComposer();
     });
+    /* Fechar o teclado (blur) também grava o rascunho: nada se perde. */
+    input.addEventListener("blur", function () {
+      if (input.value) rascunhosComposer[c.id] = input.value;
+      else delete rascunhosComposer[c.id];
+    });
     input.setAttribute("data-conv-id", String(c.id));
     if (rascunho) {
       input.value = rascunho;
