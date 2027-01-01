@@ -74,13 +74,15 @@ Deno.serve(async (req) => {
 
   // Espelhamento RH->ELMA: mesmo ID já gravado no canal RH não entra
   // de novo como triagem ELMA. Consultas em paralelo (latência).
-  const [dupRes, atualRes] = await Promise.all([
+  const [dupRes, atualRes, existenteRes] = await Promise.all([
     canal === "elma"
       ? supabase.from("elma_mensagens").select("id").eq("canal", "rh").eq("id", msgId).maybeSingle()
       : Promise.resolve({ data: null }),
     supabase.from("elma_chamados")
       .select("nome,setor,status,assumido_por,assumido_email,nao_lidas,ultima_em")
       .eq("canal", canal).eq("chat_id", chatId).maybeSingle(),
+    supabase.from("elma_mensagens").select("id")
+      .eq("canal", canal).eq("id", msgId).maybeSingle(),
   ]);
   if (dupRes.data) return json({ ok: true, espelhada: true, ms: Date.now() - t0 });
   const atual = atualRes.data;
@@ -125,5 +127,163 @@ Deno.serve(async (req) => {
   }, { onConflict: "canal,id" });
   if (e1) return json({ error: e1.message }, 500);
 
-  return json({ ok: true, canal, ms: Date.now() - t0 });
+  // Push de servidor (app fechado): só mensagem nova do cliente,
+  // recente, com dedupe por aparelho. Falha de push não derruba o webhook.
+  let push = null;
+  const recente = Date.now() - new Date(enviadaEm).getTime() < 10 * 60 * 1000;
+  if (!fromMe && !existenteRes.data && recente) {
+    try {
+      const nome = (atual?.nome && !/^[+\d\s()-]+$/.test(atual.nome))
+        ? atual.nome : formatarFone(chatId.split("@")[0]);
+      const horaFmt = new Date(enviadaEm).toLocaleTimeString("pt-BR",
+        { hour: "2-digit", minute: "2-digit", timeZone: "America/Bahia" });
+      push = await enviarPush(supabase, {
+        canal, msgId, setor, assumidoEmail: atual?.assumido_email ?? null,
+        titulo: `Nova mensagem · ${nome} · ${horaFmt}`,
+        corpo: (texto || (p.hasMedia ? "[mídia]" : "")).slice(0, 140),
+        url: `./?conv=${encodeURIComponent(canal + "|" + chatId)}`,
+        tag: "msg-" + canal + "|" + chatId,
+        timestamp: new Date(enviadaEm).getTime(),
+      });
+    } catch (e) { push = { erro: String(e).slice(0, 200) }; }
+  }
+  return json({ ok: true, canal, push, ms: Date.now() - t0 });
 });
+
+// ---------- Web Push (VAPID + aes128gcm, RFC 8291/8292) ----------
+// Sem biblioteca externa: WebCrypto do Deno faz ECDH/HKDF/AES-GCM/ES256.
+// Chaves VAPID nos secrets da função; privada nunca sai do servidor.
+function b64urlBytes(s: string): Uint8Array {
+  const b = s.replace(/-/g, "+").replace(/_/g, "/");
+  const bin = atob(b + "=".repeat((4 - (b.length % 4)) % 4));
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+}
+function bytesB64url(bytes: Uint8Array): string {
+  let bin = "";
+  bytes.forEach((b) => { bin += String.fromCharCode(b); });
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function formatarFone(t: string): string {
+  const d = String(t || "").replace(/\D/g, "");
+  if (d.length === 13 && d.startsWith("55")) return `+55 (${d.slice(2, 4)}) ${d.slice(4, 9)}-${d.slice(9)}`;
+  if (d.length === 12 && d.startsWith("55")) return `+55 (${d.slice(2, 4)}) ${d.slice(4, 8)}-${d.slice(8)}`;
+  return t || "Sem nome";
+}
+async function hkdf(ikm: Uint8Array, salt: Uint8Array, info: Uint8Array, bits: number) {
+  const key = await crypto.subtle.importKey("raw", ikm, "HKDF", false, ["deriveBits"]);
+  return new Uint8Array(await crypto.subtle.deriveBits(
+    { name: "HKDF", hash: "SHA-256", salt, info }, key, bits));
+}
+async function vapidJwt(endpoint: string): Promise<string> {
+  const pub = b64urlBytes(Deno.env.get("VAPID_PUBLIC_KEY") ?? "");
+  const jwk = {
+    kty: "EC", crv: "P-256",
+    x: bytesB64url(pub.slice(1, 33)), y: bytesB64url(pub.slice(33, 65)),
+    d: Deno.env.get("VAPID_PRIVATE_KEY") ?? "",
+  };
+  const chave = await crypto.subtle.importKey("jwk", jwk,
+    { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+  const enc = (o: unknown) => bytesB64url(new TextEncoder().encode(JSON.stringify(o)));
+  const cab = enc({ typ: "JWT", alg: "ES256" });
+  const corpo = enc({
+    aud: new URL(endpoint).origin,
+    exp: Math.floor(Date.now() / 1000) + 12 * 3600,
+    sub: Deno.env.get("VAPID_SUBJECT") ?? "mailto:danielcezar@primedistribuicaoba.com.br",
+  });
+  const assinatura = new Uint8Array(await crypto.subtle.sign(
+    { name: "ECDSA", hash: "SHA-256" }, chave,
+    new TextEncoder().encode(`${cab}.${corpo}`)));
+  return `${cab}.${corpo}.${bytesB64url(assinatura)}`;
+}
+async function cifrarPush(sub: { p256dh: string; auth: string }, payload: string) {
+  const uaPublic = b64urlBytes(sub.p256dh);
+  const auth = b64urlBytes(sub.auth);
+  const uaChave = await crypto.subtle.importKey("raw", uaPublic,
+    { name: "ECDH", namedCurve: "P-256" }, false, []);
+  const efemero = await crypto.subtle.generateKey(
+    { name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
+  const asPublic = new Uint8Array(
+    await crypto.subtle.exportKey("raw", efemero.publicKey));
+  const segredo = new Uint8Array(await crypto.subtle.deriveBits(
+    { name: "ECDH", public: uaChave }, efemero.privateKey, 256));
+  const info = new Uint8Array([
+    ...new TextEncoder().encode("WebPush: info\0"), ...uaPublic, ...asPublic]);
+  const ikm = await hkdf(segredo, auth, info, 256);
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const cek = await hkdf(ikm, salt,
+    new TextEncoder().encode("Content-Encoding: aes128gcm\0"), 128);
+  const nonce = await hkdf(ikm, salt,
+    new TextEncoder().encode("Content-Encoding: nonce\0"), 96);
+  const chaveAes = await crypto.subtle.importKey("raw", cek, "AES-GCM", false, ["encrypt"]);
+  const claro = new Uint8Array([...new TextEncoder().encode(payload), 2]);
+  const cifrado = new Uint8Array(await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv: nonce }, chaveAes, claro));
+  const rs = new Uint8Array(4);
+  new DataView(rs.buffer).setUint32(0, 4096);
+  return new Uint8Array([...salt, ...rs, asPublic.length, ...asPublic, ...cifrado]);
+}
+async function enviarUmPush(sub: any, payload: string): Promise<number> {
+  const corpo = await cifrarPush(sub, payload);
+  const jwt = await vapidJwt(sub.endpoint);
+  const r = await fetch(sub.endpoint, {
+    method: "POST",
+    headers: {
+      "Content-Encoding": "aes128gcm",
+      "Content-Type": "application/octet-stream",
+      "TTL": "86400",
+      "Urgency": "high",
+      "Authorization": `vapid t=${jwt}, k=${Deno.env.get("VAPID_PUBLIC_KEY") ?? ""}`,
+    },
+    body: corpo,
+    signal: AbortSignal.timeout(10000),
+  });
+  return r.status;
+}
+// Destinatários: quem assumiu recebe sozinho; senão administrador +
+// setor da conversa (RH no canal RH; triagem/sem setor avisa todos).
+async function enviarPush(supabase: any, aviso: any) {
+  const [subsRes, usuariosRes] = await Promise.all([
+    supabase.from("elma_push_subscriptions").select("endpoint,email,p256dh,auth"),
+    supabase.from("elma_usuarios").select("email,setores,papel,ativo"),
+  ]);
+  const usuarios = new Map((usuariosRes.data ?? []).map((u: any) =>
+    [String(u.email).toLowerCase(), u]));
+  const alvos = (subsRes.data ?? []).filter((sub: any) => {
+    const email = String(sub.email).toLowerCase();
+    const u = usuarios.get(email);
+    if (!u || !u.ativo) return false;
+    if (aviso.assumidoEmail) return email === String(aviso.assumidoEmail).toLowerCase();
+    if (u.papel === "Administrador") return true;
+    if (aviso.canal === "rh") return (u.setores ?? []).includes("RH");
+    if (!aviso.setor || aviso.setor === "Triagem") return true;
+    return (u.setores ?? []).includes(aviso.setor);
+  });
+  if (!alvos.length) return { alvos: 0, enviados: 0 };
+  const payload = JSON.stringify({
+    titulo: aviso.titulo, corpo: aviso.corpo, url: aviso.url,
+    tag: aviso.tag, timestamp: aviso.timestamp,
+  });
+  let enviados = 0, duplicados = 0;
+  await Promise.all(alvos.map(async (sub: any) => {
+    // Dedupe: reivindica aparelho+mensagem antes de enviar; retry do
+    // WAHA ou webhook repetido não notifica de novo.
+    const { error } = await supabase.from("elma_push_enviados").insert({
+      endpoint: sub.endpoint, canal: aviso.canal, msg_id: aviso.msgId,
+    });
+    if (error) { duplicados++; return; }
+    try {
+      const status = await enviarUmPush(sub, payload);
+      if (status >= 200 && status < 300) enviados++;
+      else if (status === 404 || status === 410) {
+        await supabase.from("elma_push_subscriptions")
+          .delete().eq("endpoint", sub.endpoint);
+      }
+    } catch { /* aparelho fora do ar: push service guarda pelo TTL */ }
+  }));
+  // Limpeza ocasional do dedupe (30 dias).
+  if (Math.random() < 0.05) {
+    await supabase.from("elma_push_enviados").delete()
+      .lt("enviado_em", new Date(Date.now() - 30 * 864e5).toISOString());
+  }
+  return { alvos: alvos.length, enviados, duplicados };
+}

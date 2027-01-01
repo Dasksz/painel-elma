@@ -1,6 +1,6 @@
-const CACHE = "painel-elma-v32";
+const CACHE = "painel-elma-v33";
 const CORE = ["./", "./index.html", "./manifest.webmanifest",
-  "./assets/js/painel-elma-data.js?v=20261231s",
+  "./assets/js/painel-elma-data.js?v=20261231t",
   "./assets/icons/icon.svg"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE)
@@ -38,4 +38,27 @@ self.addEventListener("notificationclick", (e) => {
     }
     return clients.openWindow(destino);
   }));
+});
+
+// Push de servidor (app fechado): mostra com horário no título e
+// timestamp; toque abre a conversa (notificationclick acima).
+// Mesma tag do aviso local: um substitui o outro, sem duplicar.
+self.addEventListener("push", (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (err) {}
+  const titulo = d.titulo || "ELMA · nova mensagem";
+  e.waitUntil(self.registration.showNotification(titulo, {
+    body: d.corpo || "",
+    icon: "assets/icons/icon-192.png",
+    badge: "assets/icons/icon-192.png",
+    tag: d.tag || "elma-push",
+    renotify: false,
+    vibrate: [80, 60, 80],
+    timestamp: d.timestamp || Date.now(),
+    data: { url: d.url || "./" },
+  }));
+});
+self.addEventListener("pushsubscriptionchange", (e) => {
+  // O navegador trocou a subscription: o painel re-registra ao abrir.
+  e.waitUntil(Promise.resolve());
 });

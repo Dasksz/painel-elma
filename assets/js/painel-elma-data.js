@@ -283,16 +283,53 @@
     }catch(e){ return false; }
   }
 
-  /* ---------- Notificações (aparelho, com painel aberto/em segundo plano) ----------
-     Sem servidor de push: com o app totalmente fechado o aviso não chega;
-     aberto ou em segundo plano, atualiza a fila e avisa. */
+  /* ---------- Notificações + push de servidor (app fechado) ----------
+     Web Push VAPID: o servidor avisa mesmo com o app totalmente
+     fechado. Subscription por usuário/aparelho salva no banco;
+     ativar aqui registra, desativar cancela e apaga. */
   var notifBase = null, notifAudio = null, atualizando = false;
   function notifAtiva(){ return localStorage.getItem("painel_notif")==="1" && "Notification" in window && Notification.permission==="granted"; }
+  var VAPID_PUBLIC = "BNtcZL0TcHg5Ix6oMNaOc_xNEa4zQkMsOp9j-6UfhuA9lYk3At6GkeYDBjeXUxbFA28oCAqRUPJ6j8d_B7yuOHE";
+  function chaveVapidBytes(){
+    var b=VAPID_PUBLIC.replace(/-/g,"+").replace(/_/g,"/");
+    var bin=atob(b+"=".repeat((4-(b.length%4))%4));
+    return Uint8Array.from(bin,function(c){return c.charCodeAt(0);});
+  }
+  async function garantirPush(){
+    try{
+      if(!meuEmail || !notifAtiva()) return false;
+      if(!("serviceWorker" in navigator) || !("PushManager" in window)) return false;
+      var reg=await navigator.serviceWorker.ready;
+      var sub=await reg.pushManager.getSubscription();
+      if(!sub) sub=await reg.pushManager.subscribe({
+        userVisibleOnly:true, applicationServerKey:chaveVapidBytes()});
+      var j=sub.toJSON();
+      if(!j.endpoint || !j.keys) return false;
+      var r=await client.from("elma_push_subscriptions").upsert({
+        endpoint:j.endpoint, email:meuEmail,
+        p256dh:j.keys.p256dh, auth:j.keys.auth,
+        user_agent:(navigator.userAgent||"").slice(0,300),
+        updated_at:new Date().toISOString()
+      },{onConflict:"endpoint"});
+      return !r.error;
+    }catch(e){ return false; }
+  }
+  async function cancelarPush(){
+    try{
+      if(!("serviceWorker" in navigator)) return;
+      var reg=await navigator.serviceWorker.ready;
+      var sub=await reg.pushManager.getSubscription();
+      if(sub){
+        await client.from("elma_push_subscriptions").delete().eq("endpoint",sub.endpoint);
+        await sub.unsubscribe();
+      }
+    }catch(e){}
+  }
   function atualizarStatusNotif(){
     var el=document.getElementById("notifStatus"); if(!el) return;
     if(!("Notification" in window)) el.textContent="Este aparelho/navegador não suporta notificações";
     else if(Notification.permission==="denied") el.textContent="Bloqueadas nas configurações do aparelho";
-    else if(notifAtiva()) el.textContent="Ativadas neste aparelho — toque para desativar";
+    else if(notifAtiva()) el.textContent="Ativadas — avisa mesmo com o app fechado";
     else el.textContent="Toque para ativar avisos neste aparelho";
   }
   function somAviso(){
@@ -383,12 +420,15 @@
     if(!("Notification" in window)){ toast("Este aparelho/navegador não suporta notificações."); return; }
     if(notifAtiva()){
       localStorage.setItem("painel_notif","0"); atualizarStatusNotif();
+      await cancelarPush();
       toast("Notificações desativadas neste aparelho."); return;
     }
     var permissao = Notification.permission==="granted" ? "granted" : await Notification.requestPermission();
     if(permissao!=="granted"){ atualizarStatusNotif(); toast("Permissão de notificação não concedida."); return; }
     localStorage.setItem("painel_notif","1"); atualizarStatusNotif(); somAviso();
-    toast("Notificações ativadas.");
+    var okPush=await garantirPush();
+    toast(okPush?"Notificações ativadas — mesmo com o app fechado."
+                 :"Notificações ativadas neste aparelho.");
   });
   atualizarStatusNotif();
   /* ---------- Checagem de permissões ao abrir/logar ----------
@@ -427,9 +467,9 @@
     try{ if(navigator.storage && navigator.storage.persist) await navigator.storage.persist(); }catch(e){}
     if("Notification" in window && Notification.permission==="default"){
       var p=await Notification.requestPermission();
-      if(p==="granted"){ localStorage.setItem("painel_notif","1"); atualizarStatusNotif(); somAviso(); }
+      if(p==="granted"){ localStorage.setItem("painel_notif","1"); atualizarStatusNotif(); somAviso(); garantirPush(); }
     } else if("Notification" in window && Notification.permission==="granted"){
-      localStorage.setItem("painel_notif","1"); atualizarStatusNotif();
+      localStorage.setItem("painel_notif","1"); atualizarStatusNotif(); garantirPush();
     }
     if(instalado()) localStorage.setItem("painel_bg_ok","1");
     if("Notification" in window && Notification.permission==="denied"){
@@ -571,7 +611,7 @@
     }
     meuEmail = email;
     document.getElementById("loginScreen").classList.remove("open");
-    checarPermissoes();
+    checarPermissoes(); garantirPush();
     await sincronizar();
   }, true);
 
@@ -590,6 +630,7 @@
   }, true);
 
   document.getElementById("logoutBtn").addEventListener("click", async function () {
+    await cancelarPush();
     await client.auth.signOut();
   }, true);
 
@@ -703,7 +744,7 @@
     if (!r.data.session) { var ov2 = document.getElementById("loadingOverlay"); if (ov2) ov2.hidden = true; return; }
     meuEmail = (r.data.session.user.email || "").toLowerCase();
     document.getElementById("loginScreen").classList.remove("open");
-    checarPermissoes();
+    checarPermissoes(); garantirPush();
     await sincronizar();
   }).catch(function () {
     mostrarErroCarregamento("Não consegui verificar sua sessão. Confira a internet e tente de novo, ou continue para a tela de login.");

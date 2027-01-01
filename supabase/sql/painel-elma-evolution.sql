@@ -258,3 +258,34 @@ $$;
 --   if public.elma_painel_pausado(p_session,p_chat_id) then
 --     return jsonb_build_object('allowed',false,'reason','painel_humano');
 --   end if;
+
+-- 31/12/2026 (push de servidor): Web Push VAPID avisa com o app
+-- totalmente fechado. Subscription por usuário/aparelho; envio pela
+-- Edge Function do webhook, com dedupe por aparelho+mensagem.
+create table if not exists public.elma_push_subscriptions (
+  endpoint text primary key,
+  email text not null,
+  p256dh text not null,
+  auth text not null,
+  user_agent text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists elma_push_subs_email_idx
+  on public.elma_push_subscriptions(lower(email));
+alter table public.elma_push_subscriptions enable row level security;
+drop policy if exists elma_push_subs_propria on public.elma_push_subscriptions;
+create policy elma_push_subs_propria on public.elma_push_subscriptions
+  for all to authenticated
+  using (lower(email) = lower(coalesce(auth.jwt() ->> 'email','')))
+  with check (lower(email) = lower(coalesce(auth.jwt() ->> 'email','')));
+
+create table if not exists public.elma_push_enviados (
+  endpoint text not null,
+  canal text not null check (canal in ('elma','rh')),
+  msg_id text not null,
+  enviado_em timestamptz not null default now(),
+  primary key (endpoint, canal, msg_id)
+);
+alter table public.elma_push_enviados enable row level security;
+-- Sem policy: só service_role (Edge Function) lê/escreve.
