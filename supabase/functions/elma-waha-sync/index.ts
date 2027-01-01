@@ -532,6 +532,23 @@ async function acaoPainel(
     return json({ ok: true, aviso_enviado: avisoEnviado, modo: cfg.get("envio_painel_modo") ?? "teste" });
   }
 
+  // Nome só na primeira mensagem da sequência da mesma pessoa:
+  // se a última identificação já foi minha e ninguém falou depois
+  // (nem cliente/colaborador, nem outra pessoa da equipe), as
+  // seguintes vão sem assinatura. Mídia sem legenda não identifica,
+  // então continua procurando uma assinatura anterior na sequência.
+  const precisaAssinar = async (): Promise<boolean> => {
+    const { data: ultimas } = await supabase.from("elma_mensagens")
+      .select("de,autor,texto").eq("canal", canalNome).eq("chat_id", chatId)
+      .order("enviada_em", { ascending: false }).limit(20);
+    for (const m of ultimas ?? []) {
+      if (m.de !== "human") return true;
+      if (m.autor !== nome) return true;
+      if (String(m.texto ?? "").startsWith(`*${nome}:*`)) return false;
+    }
+    return true;
+  };
+
   if (body.action === "send_media") {
     if (!souDono) return json({ error: "assuma a conversa antes de responder" }, 409);
     if (!envioLiberado()) return json({ error: "Envio em modo de teste: este número ainda não está liberado. Nada foi enviado.", modo: "teste" }, 403);
@@ -547,9 +564,10 @@ async function acaoPainel(
       session: "default", chatId,
       file: { mimetype, filename, data },
     };
+    const assinarMidia = caption ? await precisaAssinar() : false;
     if (replyTo) payload.reply_to = replyTo;
     if (endpoint === "sendVoice") payload.convert = true;
-    else if (caption) payload.caption = `*${nome}:* ${caption}`;
+    else if (caption) payload.caption = assinarMidia ? `*${nome}:* ${caption}` : caption;
     let wahaId: string | boolean = false;
     try {
       const r = await fetch(`${canal.base}/api/${endpoint}`, {
@@ -568,7 +586,7 @@ async function acaoPainel(
     const rotulo = endpoint === "sendVoice" ? "[áudio]" : endpoint === "sendImage" ? "[imagem]" : endpoint === "sendVideo" ? "[vídeo]" : `[documento: ${filename}]`;
     await supabase.from("elma_mensagens").upsert({
       canal: canalNome, id: msgId, chat_id: chatId, de: "human", autor: nome,
-      texto: caption ? `*${nome}:* ${caption}` : rotulo, enviada_em: agora,
+      texto: caption ? (assinarMidia ? `*${nome}:* ${caption}` : caption) : rotulo, enviada_em: agora,
       midia_tipo: mimetype, midia_arquivo: filename,
     }, { onConflict: "canal,id" });
     await supabase.from("elma_chamados").update({
@@ -593,7 +611,7 @@ async function acaoPainel(
       modo: "teste",
     }, 403);
   }
-  const assinado = `*${nome}:* ${texto}`;
+  const assinado = (await precisaAssinar()) ? `*${nome}:* ${texto}` : texto;
   const wahaId = await enviarWaha(canal, chatId, assinado, replyTo);
   if (!wahaId) return json({ error: "WAHA não aceitou o envio; nada foi registrado como enviado" }, 502);
   const msgId = typeof wahaId === "string" && wahaId ? wahaId : `painel-${crypto.randomUUID()}`;

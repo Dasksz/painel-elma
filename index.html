@@ -1976,6 +1976,7 @@ function renderMessages() {
     return String(a.sentAt || "").localeCompare(String(b.sentAt || ""));
   });
   var ultimoDia = "";
+  var anterior = null;
   $("messages").innerHTML = msgs.map(function (m, mi) {
     var chip = "";
     var rotulo = dayLabel(m.sentAt);
@@ -1983,12 +1984,18 @@ function renderMessages() {
     if (m.from === "system") {
       return chip + '<div class="msg system">' + esc(m.text) + " · " + esc(m.time) + "</div>";
     }
-    var author = m.author ? '<div class="author">' + esc(m.author) + (m.from === "human" ? " · respondeu pelo painel" : "") + "</div>" : "";
+    /* Nome só na primeira mensagem da sequência da mesma pessoa:
+       as seguintes vão sem assinatura; se o cliente/colaborador (ou
+       outra pessoa da equipe) falar no meio, o nome volta. */
+    var mesmaSequencia = m.from === "human" && anterior && anterior.from === "human" &&
+      (anterior.author || "Daniel César") === (m.author || "Daniel César");
+    var author = (m.author && m.from !== "human") ? '<div class="author">' + esc(m.author) + "</div>" : "";
     var body = mediaHtml(m) + (m.text
-      ? (m.from === "human"
+      ? (m.from === "human" && !mesmaSequencia
           ? '<p><strong>' + esc(signatureOf(m)) + "</strong> " + fmtWa(String(m.text).replace(/^\*[^*]+:\*\s*/, "")) + "</p>"
           : "<p>" + fmtWa(String(m.text).replace(/^\*[^*]+:\*\s*/,"")) + "</p>")
       : "");
+    anterior = m;
     var meta = '<div class="meta">' + esc(m.time) + (m.from === "client" ? "" : ticks(m)) + "</div>";
     var sel = fwdSelected[mi] ? " fwd-sel" : "";
     return chip + '<div class="msg ' + m.from + sel + '" data-fwd-idx="' + mi + '"><span class="fwd-check">' + (fwdSelected[mi] ? "✓" : "") + '</span><button type="button" class="msg-chevron" data-msg-menu="' + mi + '" aria-label="Ações da mensagem" title="Ações da mensagem">⌄</button>' + author + quotedHtml(m) + body + meta + "</div>";
