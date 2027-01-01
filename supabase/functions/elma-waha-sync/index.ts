@@ -153,8 +153,15 @@ Deno.serve(async (req) => {
 
 
   // Etapa 3: assumir / responder / encerrar pelo painel.
-  if (["take", "send", "release", "resolve", "unresolve"].includes(body?.action)) {
+  if (["take", "send", "send_media", "release", "resolve", "unresolve"].includes(body?.action)) {
     return await acaoPainel(supabase, userData.user, body);
+  }
+  // Ação desconhecida nunca cai na sincronização: era o áudio "enviado"
+  // que respondia 200 sem sair (send_media fora da lista, 01/01).
+  if (body?.action) {
+    return new Response(JSON.stringify({ error: `ação desconhecida: ${body.action}` }), {
+      status: 400, headers: { ...cors, "Content-Type": "application/json" },
+    });
   }
 
   const { data: regras } = await supabase
@@ -555,7 +562,7 @@ async function acaoPainel(
     if (!souDono) return json({ error: "assuma a conversa antes de responder" }, 409);
     if (!envioLiberado()) return json({ error: "Envio em modo de teste: este número ainda não está liberado. Nada foi enviado.", modo: "teste" }, 403);
     const data = String(body.data ?? "");
-    const mimetype = String(body.mimetype ?? "application/octet-stream");
+    const mimetype = String(body.mimetype ?? "application/octet-stream").split(";")[0].trim().toLowerCase() || "application/octet-stream";
     const filename = String(body.filename ?? "arquivo").slice(0, 120);
     const caption = String(body.caption ?? "").trim().slice(0, 1000);
     if (!data || data.length > 14_000_000) return json({ error: "arquivo inválido ou maior que 10 MB" }, 400);
@@ -581,8 +588,10 @@ async function acaoPainel(
         const d = await r.json().catch(() => ({}));
         const id = d?.id?._serialized ?? d?.id?.id ?? d?.id ?? "";
         wahaId = typeof id === "string" && id ? id : true;
+      } else {
+        console.error("send_media WAHA recusou", endpoint, r.status, (await r.text().catch(() => "")).slice(0, 300));
       }
-    } catch { wahaId = false; }
+    } catch (e) { console.error("send_media WAHA falhou", endpoint, e instanceof Error ? e.message : e); wahaId = false; }
     if (!wahaId) return json({ error: "WAHA não aceitou o envio da mídia; nada foi registrado como enviado" }, 502);
     const msgId = typeof wahaId === "string" && wahaId ? wahaId : `painel-${crypto.randomUUID()}`;
     const rotulo = endpoint === "sendVoice" ? "[áudio]" : endpoint === "sendImage" ? "[imagem]" : endpoint === "sendVideo" ? "[vídeo]" : `[documento: ${filename}]`;

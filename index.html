@@ -407,6 +407,27 @@ body.fwd-selecting .fwd-check{display:inline-flex}
   display:grid;place-items:center;flex:none;box-shadow:0 6px 16px rgba(21,153,71,.35);
 }
 .send-btn:disabled{background:var(--faint);box-shadow:none;cursor:not-allowed}
+/* Barra de gravação: impossível não ver que está gravando. */
+.rec-bar{display:flex;align-items:center;gap:10px;min-height:52px;padding:6px 6px 6px 14px;
+  border:1.5px solid var(--red);border-radius:26px;
+  background:color-mix(in srgb,var(--red) 9%,var(--panel-2));
+  box-shadow:0 0 0 4px color-mix(in srgb,var(--red) 14%,transparent)}
+.rec-dot{width:13px;height:13px;border-radius:50%;background:var(--red);flex:none;
+  animation:recPulse 1s ease-in-out infinite}
+@keyframes recPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.78)}}
+.rec-label{font-weight:800;color:var(--red);font-size:14px;white-space:nowrap}
+.rec-time{font-family:"IBM Plex Mono",monospace;font-weight:600;font-size:15px;min-width:44px}
+.rec-wave{display:flex;align-items:center;gap:2.5px;flex:1;height:30px;overflow:hidden}
+.rec-wave i{width:3.5px;border-radius:2px;background:var(--red);opacity:.75;height:5px;flex:none;
+  transition:height .08s linear}
+.rec-cancel{width:42px;height:42px;border-radius:50%;border:1px solid var(--line);flex:none;
+  background:var(--panel);color:var(--muted);display:grid;place-items:center;font-size:17px}
+.rec-stop{height:42px;border-radius:999px;border:0;flex:none;padding:0 18px;
+  background:var(--red);color:#fff;font-weight:800;font-size:14px;
+  display:inline-flex;align-items:center;gap:8px}
+.rec-stop .sq{width:11px;height:11px;border-radius:2.5px;background:#fff}
+@media (prefers-reduced-motion:reduce){.rec-dot{animation:none}.rec-wave i{transition:none}}
+@media (max-width:760px){.rec-label{display:none}.rec-bar{gap:8px;padding-left:12px}}
 .locked-box{
   display:flex;gap:12px;align-items:center;background:var(--panel-2);border:1px solid var(--line);
   border-radius:14px;padding:13px 15px;flex-wrap:wrap;
@@ -2032,6 +2053,15 @@ function renderComposer() {
     if (caixaAtual.value) rascunhosComposer[convCaixa] = caixaAtual.value;
     else delete rascunhosComposer[convCaixa];
   }
+  if (typeof gravador !== "undefined" && gravador) {
+    /* Gravando: a barra fica no lugar do composer em qualquer
+       redesenho (sync/mensagem nova) e em qualquer conversa, para
+       não enviar para a pessoa errada nem perder o indicador. */
+    zone.innerHTML = recBarHtml();
+    ligarRecBar();
+    atualizarRecBar();
+    return;
+  }
   if (c.canal === "rh" || c.status === "human-me") {
     if (replyToConvId !== c.id) limparCitacao();
     var citacao = replyToMsg ? '<div class="quoted-preview"><div style="flex:1;min-width:0"><b>Respondendo a ' + esc(replyToMsg.author || c.name) + '</b><span>' + esc(msgTextoCopia(replyToMsg).replace(/^\*[^*]+:\*\s*/, "")) + '</span></div><button type="button" id="cancelReply" aria-label="Cancelar citação">×</button></div>' : "";
@@ -2980,12 +3010,71 @@ function abrirAnexo(blob, filename) {
   $("attachOverlay").classList.add("open"); navPush("attach");
 }
 var gravador = null, gravChunks = [], gravStream = null, gravInicio = 0, gravTimer = null;
+var gravDescartar = false, gravConvId = null;
+var gravCtx = null, gravAnalyser = null, gravRaf = 0, gravNiveis = [];
+function recTempo() {
+  var seg = Math.max(0, Math.floor((Date.now() - gravInicio) / 1000));
+  return Math.floor(seg / 60) + ":" + String(seg % 60).padStart(2, "0");
+}
+function recBarHtml() {
+  var barras = "";
+  for (var i = 0; i < 28; i++) barras += "<i></i>";
+  return '<div class="rec-bar" role="status" aria-live="polite" aria-label="Gravando áudio">' +
+    '<span class="rec-dot"></span><span class="rec-label">Gravando</span>' +
+    '<span class="rec-time" id="recTime">' + recTempo() + "</span>" +
+    '<span class="rec-wave" id="recWave" aria-hidden="true">' + barras + "</span>" +
+    '<button type="button" class="rec-cancel" id="recCancel" aria-label="Cancelar gravação" title="Cancelar gravação">×</button>' +
+    '<button type="button" class="rec-stop" id="recStop" aria-label="Parar gravação"><span class="sq"></span>Parar</button>' +
+  "</div>";
+}
+function ligarRecBar() {
+  var parar = $("recStop"), cancelar = $("recCancel");
+  if (parar) parar.addEventListener("click", pararGravacao);
+  if (cancelar) cancelar.addEventListener("click", cancelarGravacao);
+}
+function atualizarRecBar() {
+  var t = $("recTime"); if (t) t.textContent = recTempo();
+  var wave = $("recWave"); if (!wave) return;
+  var barras = wave.children;
+  for (var i = 0; i < barras.length; i++) {
+    var nivel = gravNiveis[gravNiveis.length - barras.length + i] || 0;
+    barras[i].style.height = (5 + Math.round(nivel * 24)) + "px";
+  }
+}
+function medirNivelGravacao() {
+  if (!gravador) return;
+  if (gravAnalyser) {
+    var dados = new Uint8Array(gravAnalyser.fftSize);
+    gravAnalyser.getByteTimeDomainData(dados);
+    var soma = 0;
+    for (var i = 0; i < dados.length; i++) { var v = (dados[i] - 128) / 128; soma += v * v; }
+    var rms = Math.sqrt(soma / dados.length);
+    gravNiveis.push(Math.min(1, rms * 3.2));
+    if (gravNiveis.length > 60) gravNiveis.shift();
+    atualizarRecBar();
+  }
+  gravRaf = requestAnimationFrame(medirNivelGravacao);
+}
+function pararGravacao() {
+  if (!gravador) return;
+  if (navigator.vibrate) navigator.vibrate(40);
+  gravador.stop();
+}
+function cancelarGravacao() {
+  if (!gravador) return;
+  gravDescartar = true;
+  if (navigator.vibrate) navigator.vibrate([30, 40, 30]);
+  gravador.stop();
+}
 async function gravarAudio() {
-  if (gravador) { gravador.stop(); return; }
+  if (gravador) { pararGravacao(); return; }
   try {
     gravStream = await navigator.mediaDevices.getUserMedia({ audio: true });
   } catch (e) { toast("Permita o microfone para gravar áudio."); return; }
   gravChunks = [];
+  gravDescartar = false;
+  gravNiveis = [];
+  gravConvId = selected() ? selected().id : null;
   var mime = ["audio/ogg;codecs=opus", "audio/webm;codecs=opus", "audio/mp4"].filter(function (m) {
     return window.MediaRecorder && MediaRecorder.isTypeSupported(m);
   })[0] || "";
@@ -2993,23 +3082,44 @@ async function gravarAudio() {
   gravador.ondataavailable = function (e) { if (e.data.size) gravChunks.push(e.data); };
   gravador.onstop = function () {
     clearInterval(gravTimer);
+    cancelAnimationFrame(gravRaf);
+    if (gravCtx) { try { gravCtx.close(); } catch (e) {} gravCtx = null; gravAnalyser = null; }
     gravStream.getTracks().forEach(function (t) { t.stop(); });
     var tipo = gravador.mimeType || "audio/webm";
     var blob = new Blob(gravChunks, { type: tipo });
-    gravador = null;
-    var mic = $("micBtn"); if (mic) { mic.style.color = ""; mic.title = "Gravar áudio"; }
+    var descartar = gravDescartar, convId = gravConvId;
+    gravador = null; gravDescartar = false; gravConvId = null; gravNiveis = [];
+    /* Volta para a conversa onde gravou: o áudio nunca vai para outra. */
+    if (convId && selected() && selected().id !== convId && conv(convId)) {
+      state.selectedId = convId;
+      renderAll(true);
+    } else {
+      renderComposer();
+    }
+    if (descartar) { toast("Gravação cancelada. Nada foi enviado."); return; }
     if (blob.size > 1000) abrirAnexo(blob, "audio-" + Date.now() + (tipo.indexOf("ogg") !== -1 ? ".ogg" : tipo.indexOf("mp4") !== -1 ? ".m4a" : ".webm"));
+    else toast("Áudio muito curto. Nada foi gravado.");
   };
   gravador.start();
   gravInicio = Date.now();
-  var mic = $("micBtn");
-  mic.style.color = "#dc2626";
-  toast("Gravando… toque no microfone de novo para parar");
+  /* Nível real do microfone para a onda da barra. */
+  try {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (AC) {
+      gravCtx = new AC();
+      var fonte = gravCtx.createMediaStreamSource(gravStream);
+      gravAnalyser = gravCtx.createAnalyser();
+      gravAnalyser.fftSize = 512;
+      fonte.connect(gravAnalyser);
+      medirNivelGravacao();
+    }
+  } catch (e) { gravCtx = null; gravAnalyser = null; }
+  if (navigator.vibrate) navigator.vibrate(60);
+  renderComposer();
   gravTimer = setInterval(function () {
-    var seg = Math.floor((Date.now() - gravInicio) / 1000);
-    if (mic) mic.title = "Gravando " + Math.floor(seg / 60) + ":" + String(seg % 60).padStart(2, "0") + " — toque para parar";
-    if (seg >= 300 && gravador) gravador.stop();
-  }, 500);
+    atualizarRecBar();
+    if (Date.now() - gravInicio >= 300000 && gravador) pararGravacao();
+  }, 250);
 }
 async function enviarAnexo() {
   if (!anexoAtual || !window.painelMidiaEnviar) { toast("Carregando… tente de novo."); return; }
@@ -3348,7 +3458,7 @@ fillSignupSectors();
 renderAll(false);
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/js/painel-elma-data.js?v=20261231ag"></script>
+<script src="assets/js/painel-elma-data.js?v=20270101rec"></script>
 <script>
 if ("serviceWorker" in navigator) {
   /* Atualização forçada: nunca ficar preso numa versão antiga em cache.

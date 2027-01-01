@@ -846,6 +846,7 @@
       try { detalhe = (await r.error.context.json()).error || ""; } catch (e) {}
       throw new Error(detalhe || "Não consegui concluir agora. Nada foi enviado.");
     }
+    if (!r.data || r.data.ok !== true) throw new Error("O servidor não confirmou o envio. Nada foi enviado.");
     return r.data;
   };
   window.painelMidiaEnviar = async function (conversa, blob, filename, caption, replyTo) {
@@ -865,6 +866,7 @@
       try { detalhe = (await r.error.context.json()).error || ""; } catch (e) {}
       throw new Error(detalhe || "Não consegui enviar a mídia. Nada foi enviado.");
     }
+    if (!r.data || r.data.ok !== true) throw new Error("O servidor não confirmou o envio da mídia. Nada foi enviado.");
     return r.data;
   };
   window.painelLeitura = function (conversa, naoLida) {
