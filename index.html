@@ -1485,6 +1485,14 @@ function signatureOf(m) {
   /* Toda resposta humana sai assinada no formato do WhatsApp: *Nome Sobrenome:* */
   return "*" + (m.author || "Daniel César") + ":*";
 }
+function fmtWa(t) {
+  var h = esc(t);
+  h = h.replace(/```([\s\S]+?)```/g, "<code>$1</code>");
+  h = h.replace(/\*([^\n*]+)\*/g, "<strong>$1</strong>");
+  h = h.replace(/(^|\s)_([^\n_]+)_(?=\s|$|[.,!?;:])/g, "$1<em>$2</em>");
+  h = h.replace(/~([^\n~]+)~/g, "<s>$1</s>");
+  return h.replace(/\n/g, "<br>");
+}
 function dayLabel(iso) {
   if (!iso) return "";
   var d = new Date(iso), hoje = new Date();
@@ -1517,7 +1525,7 @@ function renderMessages() {
     var body = mediaHtml(m) + (m.text
       ? (m.from === "human"
           ? '<p><strong>' + esc(signatureOf(m)) + "</strong> " + esc(m.text) + "</p>"
-          : "<p>" + esc(String(m.text).replace(/^\*[^*]+:\*\s*/,"")) + "</p>")
+          : "<p>" + fmtWa(String(m.text).replace(/^\*[^*]+:\*\s*/,"")) + "</p>")
       : "");
     var meta = '<div class="meta">' + esc(m.time) + (m.from === "client" ? "" : ticks(m)) + "</div>";
     return chip + '<div class="msg ' + m.from + '">' + author + body + meta + "</div>";
