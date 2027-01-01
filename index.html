@@ -2115,6 +2115,7 @@ function openConversation(id) {
   var c = conv(id);
   if (c.unread > 0) c.unread = 0; /* abrir marca como lida */
   marcarLidaPersistente(c);
+  if (window.painelLimparNotificacaoConversa) window.painelLimparNotificacaoConversa(id);
   if (!app.classList.contains("chat-open")) navPush("chat");
   app.classList.add("chat-open");
   $("details").classList.remove("open");
@@ -2455,7 +2456,7 @@ fillSignupSectors();
 renderAll(false);
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/js/painel-elma-data.js?v=20261231w"></script>
+<script src="assets/js/painel-elma-data.js?v=20261231x"></script>
 <script>
 if ("serviceWorker" in navigator) {
   /* Atualização forçada: nunca ficar preso numa versão antiga em cache.

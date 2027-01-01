@@ -374,6 +374,23 @@
     document.title=(n? "("+n+") ":"")+"ELMA";
     if(navigator.setAppBadge){ if(n) navigator.setAppBadge(n).catch(function(){}); else if(navigator.clearAppBadge) navigator.clearAppBadge().catch(function(){}); }
   }
+  /* Abrir a conversa apaga a notificação DELA (push e aviso local têm
+     a mesma tag msg-<id>/aguardando-<id>); as das outras conversas
+     continuam na tela de bloqueio. */
+  async function limparNotificacaoConversa(id){
+    if(!id || !("serviceWorker" in navigator)) return;
+    try{
+      var reg=await navigator.serviceWorker.ready;
+      if(!reg.getNotifications) return;
+      var todas=await reg.getNotifications();
+      todas.forEach(function(n){
+        var convUrl="";
+        try{ convUrl=new URL((n.data&&n.data.url)||"",location.href).searchParams.get("conv")||""; }catch(e){}
+        if(n.tag==="msg-"+id || n.tag==="aguardando-"+id || convUrl===id) n.close();
+      });
+    }catch(e){}
+  }
+  window.painelLimparNotificacaoConversa=limparNotificacaoConversa;
   function avisar(titulo, corpo, tag){
     somAviso(); badgeAviso();
     if(document.visibilityState==="visible") { toast(titulo+" — "+corpo); return; }
@@ -500,7 +517,13 @@
     toast(notifAtiva()?"Permissões ativadas neste aparelho.":"Confira as instruções e ative nas configurações do aparelho.");
   });
   document.addEventListener("visibilitychange",function(){
-    if(document.visibilityState==="visible" && meuEmail){ checarPermissoes(); cicloRapido(); }
+    if(document.visibilityState==="visible" && meuEmail){
+      /* Voltou ao app com a conversa aberta: a notificação dela some. */
+      var appEl=document.getElementById("app");
+      if(appEl && appEl.classList.contains("chat-open") && typeof state!=="undefined")
+        limparNotificacaoConversa(state.selectedId);
+      checarPermissoes(); cicloRapido();
+    }
   });
   /* Aviso instantâneo: WAHA chama a Edge Function elma-waha-webhook a
      cada mensagem, ela grava no banco e o Realtime avisa o painel.

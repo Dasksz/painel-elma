@@ -1,6 +1,6 @@
-const CACHE = "painel-elma-v38";
+const CACHE = "painel-elma-v39";
 const CORE = ["./", "./index.html", "./manifest.webmanifest",
-  "./assets/js/painel-elma-data.js?v=20261231v",
+  "./assets/js/painel-elma-data.js?v=20261231x",
   "./assets/icons/icon.svg"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE)
@@ -27,6 +27,19 @@ self.addEventListener("fetch", (e) => {
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
   const destino = (e.notification.data && e.notification.data.url) || "./";
+  // Some também qualquer outra notificação da mesma conversa
+  // (ex.: aguardando + nova mensagem); as das outras ficam.
+  let conv = "";
+  try { conv = new URL(destino, self.location.href).searchParams.get("conv") || ""; } catch (err) {}
+  if (conv && self.registration.getNotifications) {
+    e.waitUntil(self.registration.getNotifications().then((lista) => {
+      lista.forEach((n) => {
+        let c = "";
+        try { c = new URL((n.data && n.data.url) || "", self.location.href).searchParams.get("conv") || ""; } catch (err) {}
+        if (n.tag === "msg-" + conv || n.tag === "aguardando-" + conv || c === conv) n.close();
+      });
+    }).catch(() => {}));
+  }
   e.waitUntil(clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (lista) => {
     for (const c of lista) {
       if ("focus" in c) {
