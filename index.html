@@ -823,10 +823,9 @@ svg{flex:none}
       <div class="brand-row">
         <img class="brand-logo" src="assets/icons/icon.svg" alt="" aria-hidden="true">
         <div>
-          <h1>ELMA · Atendimento</h1>
-          <p>Chamados do WhatsApp da PRIME</p>
+          <h1>ELMA</h1>
         </div>
-        <span class="proto-badge">Protótipo</span>
+        
         <div class="settings-wrap">
           <button class="settings-btn" id="settingsBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="settingsMenu" title="Configurações: cadastros, setores e sair do sistema">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
@@ -878,18 +877,13 @@ svg{flex:none}
           </div>
         </div>
       </div>
-      <div class="channel">
-        <span class="dot" aria-hidden="true"></span>
-        <span id="channelLabel">Canal <b>WAHA · número da ELMA</b></span>
-        <span class="who-badge" title="Seu perfil: setor RH com papel de administrador dos fluxos">Daniel · RH · Administrador</span>
-      </div>
     </div>
 
     <div class="view-switch" role="tablist" aria-label="Abas principais do painel">
-      <button type="button" role="tab" id="viewRhBtn" aria-pressed="false" aria-selected="false">RH<span class="tab-badge" id="rhTabBadge"></span><small>número do RH · colaboradores</small></button>
-      <button type="button" role="tab" id="viewAllBtn" aria-pressed="true" aria-selected="true">ELMA<span class="tab-badge" id="elmaTabBadge"></span><small>todos os atendimentos · admin</small></button>
+      <button type="button" role="tab" id="viewRhBtn" aria-pressed="false" aria-selected="false">RH<span class="tab-badge" id="rhTabBadge"></span></button>
+      <button type="button" role="tab" id="viewAllBtn" aria-pressed="true" aria-selected="true">ELMA<span class="tab-badge" id="elmaTabBadge"></span></button>
     </div>
-    <p class="view-note" id="viewNote"></p>
+    <p class="view-note" id="viewNote" hidden></p>
     <div class="sector-filters" id="sectorFilters" aria-label="Filtrar por setor"></div>
     <div id="adminSummary"></div>
     <div class="stats" id="stats" aria-label="Resumo da fila"></div>
@@ -1618,9 +1612,7 @@ function renderViewChrome(){
   $("viewAllBtn").setAttribute("aria-selected", String(!isRh));
   var rhWaiting = conversations.filter(function(c){ return c.canal === "rh" && c.status === "waiting"; }).length;
   var elmaWaiting = conversations.filter(function(c){ return c.canal !== "rh" && c.status === "waiting"; }).length;
-  $("channelLabel").innerHTML = isRh
-    ? "Canal <b>WAHA · número do RH</b>"
-    : "Canal <b>WAHA · número da ELMA</b>";
+
   $("rhTabBadge").textContent = rhWaiting ? String(rhWaiting) : "";
   $("rhTabBadge").title = rhWaiting + " aguardando resposta no número do RH";
   $("elmaTabBadge").textContent = elmaWaiting ? String(elmaWaiting) : "";
@@ -1628,9 +1620,7 @@ function renderViewChrome(){
   var bnRh=$("bnRh"),bnElma=$("bnElma");
   if(bnRh){bnRh.setAttribute("aria-pressed",String(isRh));var b1=$("bnRhBadge");b1.hidden=!rhWaiting;b1.textContent=rhWaiting||"";}
   if(bnElma){bnElma.setAttribute("aria-pressed",String(!isRh));var b2=$("bnElmaBadge");b2.hidden=!elmaWaiting;b2.textContent=elmaWaiting||"";}
-  $("viewNote").innerHTML = isRh
-    ? "<b>Aba RH — número do RH.</b> Conversas reais com os colaboradores; assuma para responder pelo painel."
-    : "<b>Aba ELMA — triagens e todos os atendimentos.</b> Conversas do número da ELMA; use as sub-abas por setor.";
+
   if (isRh) {
     $("sectorFilters").innerHTML = "";
     $("adminSummary").innerHTML = "";
@@ -2417,7 +2407,7 @@ fillSignupSectors();
 renderAll(false);
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/js/painel-elma-data.js?v=20261231n"></script>
+<script src="assets/js/painel-elma-data.js?v=20261231o"></script>
 <script>
 if ("serviceWorker" in navigator) {
   /* Atualização forçada: nunca ficar preso numa versão antiga em cache.
