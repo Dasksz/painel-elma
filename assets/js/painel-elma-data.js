@@ -181,6 +181,13 @@
         sentAt: m.enviada_em, canal: m.canal || "elma",
         mediaTipo: m.midia_tipo || "", mediaArquivo: m.midia_arquivo || "" });
     });
+    /* Mensagem otimista (enviando/enviada/falhou) ainda não confirmada
+       pelo servidor não some no sync — senão o balão pisca: some e volta. */
+    var otimistasLocais = {};
+    (conversations || []).forEach(function (c) {
+      var lista = (c.messages || []).filter(function (m) { return m.otimista; });
+      if (lista.length) otimistasLocais[c.id] = lista;
+    });
     conversations = (chamados.data || []).filter(function (c) {
       /* Fantasma @lid sem mensagens não aparece (duplicada da real). */
       return !(String(c.chat_id).endsWith("@lid") &&
@@ -207,6 +214,37 @@
         })(), messages: porChat[(c.canal || "elma") + "|" + c.chat_id] || [],
         events: [{ text: c.canal === "rh" ? "Conversa do número do RH" : (c.status === "waiting" ? "Aguardando humano" : c.status === "unanswered" ? "Sem resposta" : "Com a ELMA"),
                    time: hora(c.ultima_em), kind: c.status === "waiting" ? "hot" : "" }] };
+    });
+
+    conversations.forEach(function (c) {
+      var locais = otimistasLocais[c.id] || [];
+      if (!locais.length) return;
+      var casadas = {};
+      locais.forEach(function (m) {
+        var chave = [m.from, m.text || "", m.mediaTipo || ""].join("|");
+        var equivalentes = c.messages.filter(function (s) {
+          if (s.from !== m.from) return false;
+          var perto = Math.abs(Date.parse(s.sentAt) - Date.parse(m.sentAt)) < 10 * 60 * 1000;
+          if (!perto) return false;
+          if (m.mediaTipo) return !!s.mediaTipo && (!s.text || s.text === m.text || /^\[mídia\]$/.test(s.text));
+          return String(s.text || "") === String(m.text || "");
+        }).length;
+        casadas[chave] = (casadas[chave] || 0) + 1;
+        if (equivalentes >= casadas[chave]) return; /* servidor já confirmou */
+        c.messages.push(m);
+        if (!c.ultimaEm || String(m.sentAt) > String(c.ultimaEm)) {
+          c.ultimaEm = m.sentAt;
+          c.time = dataLista(m.sentAt);
+          c.preview = m.text || rotuloMidia(m.mediaTipo || "");
+          if (m.envio !== "failed") {
+            c.unread = 0;
+            c.status = c.canal === "rh" ? "answered" : "human-me";
+          }
+        }
+      });
+      c.messages.sort(function (a, b) {
+        return String(a.sentAt || "").localeCompare(String(b.sentAt || ""));
+      });
     });
 
   /* Agradecimento/confirmação depois da nossa resposta encerra a conversa:

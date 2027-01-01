@@ -1368,6 +1368,22 @@ var autoReturnSeconds = autoReturnMinutes * 60;
 var $ = function (id) { return document.getElementById(id); };
 var app = $("app");
 
+/* Render incremental: sincronização/realtime chama renderAll mesmo sem
+   mudança visível. Recriar cada seção via innerHTML fazia a tela piscar,
+   recarregava mídia e mexia em foco/rolagem. Guardamos o último HTML
+   gerado por seção e só tocamos no DOM quando ele realmente muda;
+   os listeners existentes continuam valendo (resolvem a conversa
+   atual pelo id, nunca um objeto antigo capturado). */
+var ultimoHtmlRender = {};
+function setHtmlSeMudou(el, html) {
+  if (!el) return false;
+  var chave = el.id || "";
+  if (chave && ultimoHtmlRender[chave] === html) return false;
+  if (chave) ultimoHtmlRender[chave] = html;
+  el.innerHTML = html;
+  return true;
+}
+
 function esc(s) {
   return String(s).replace(/[&<>"']/g, function (c) {
     return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
@@ -1478,18 +1494,18 @@ function renderStats() {
   var bot = scope.filter(function (c) { return c.status === "bot"; }).length;
   /* ELMA: os 33 de "Todos" estão com a ELMA atendendo (avisos de entrega etc.),
      por isso aguardando humano/com humano zeravam. Mostrar onde estão. */
-  $("stats").innerHTML = isRh
+  setHtmlSeMudou($("stats"), isRh
     ? '<div class="stat alert"><b>' + waiting + '</b><span>aguardando resposta</span></div>' +
       '<div class="stat unread-stat"><b>' + unreadConvs + '</b><span>não lidas</span></div>' +
       '<div class="stat"><b>' + human + '</b><span>respondidas</span></div>'
     : '<div class="stat alert"><b>' + waiting + '</b><span>aguardando humano</span></div>' +
       '<div class="stat"><b>' + unanswered + '</b><span>sem resposta</span></div>' +
-      '<div class="stat"><b>' + bot + '</b><span>com a ELMA</span></div>';
+      '<div class="stat"><b>' + bot + '</b><span>com a ELMA</span></div>');
 }
 
 function renderFilters() {
   var isRh = state.view === "rh";
-  $("filters").innerHTML = FILTERS.filter(function (f) {
+  var html = FILTERS.filter(function (f) {
     return !(isRh && (f.key === "bot" || f.key === "unanswered" || f.key === "mine" || f.key === "closed" || f.key.indexOf("rec") === 0)); /* RH: sem resposta já é aguardando resposta */
   }).map(function (f) {
     var label = isRh && f.key === "waiting" ? "Aguardando resposta" : f.label;
@@ -1504,6 +1520,7 @@ function renderFilters() {
     return '<button type="button" class="filter" data-filter="' + f.key + '" aria-pressed="' + (state.filter === f.key) + '">' +
       esc(label) + '<span class="n' + hot + '">' + n + "</span></button>";
   }).join("");
+  if (!setHtmlSeMudou($("filters"), html)) return;
   Array.prototype.forEach.call($("filters").querySelectorAll("[data-filter]"), function (btn) {
     btn.addEventListener("click", function () {
       state.filter = btn.getAttribute("data-filter");
@@ -1525,18 +1542,61 @@ function statusPill(c) {
   return '<span class="pill ' + STATUS[c.status].cls + '">' + esc(statusLabel(c)) + "</span>";
 }
 
+var listaRenderCache = { itens: [] };
+function ligarLinhaLista(row) {
+  var pressTimer = null, startX = 0, startY = 0, longPressed = false;
+  function cancelPress(){ if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; } row.classList.remove("pressing"); }
+  row.addEventListener("pointerdown", function (e) {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    if (e.target.closest && e.target.closest("[data-toggle-read]")) return;
+    startX = e.clientX; startY = e.clientY; longPressed = false;
+    cancelPress();
+    pressTimer = setTimeout(function () {
+      pressTimer = null; longPressed = true;
+      row.classList.add("pressing");
+      if (navigator.vibrate) navigator.vibrate(30);
+      openCtxMenu(conv(row.getAttribute("data-open")), startX, startY);
+      setTimeout(function(){ row.classList.remove("pressing"); }, 250);
+    }, 500);
+  });
+  row.addEventListener("pointermove", function (e) {
+    if (pressTimer && (Math.abs(e.clientX - startX) > 10 || Math.abs(e.clientY - startY) > 10)) cancelPress();
+  });
+  row.addEventListener("pointerup", cancelPress);
+  row.addEventListener("pointercancel", cancelPress);
+  row.addEventListener("pointerleave", cancelPress);
+  row.addEventListener("contextmenu", function (e) {
+    e.preventDefault(); cancelPress(); longPressed = true;
+    openCtxMenu(conv(row.getAttribute("data-open")), e.clientX, e.clientY);
+  });
+  row.addEventListener("click", function (e) {
+    if (longPressed) { longPressed = false; e.preventDefault(); e.stopPropagation(); return; }
+    openConversation(row.getAttribute("data-open"));
+  });
+  row.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openConversation(row.getAttribute("data-open")); }
+  });
+  var btn = row.querySelector("[data-toggle-read]");
+  if (btn) btn.addEventListener("click", function (e) {
+    e.stopPropagation();
+    toggleRead(conv(btn.getAttribute("data-toggle-read")), false);
+  });
+}
 function renderList() {
+  var box = $("convList");
   var list = visibleConversations();
   if (!list.length) {
-    $("convList").innerHTML = '<div class="empty-list"><b>Nenhuma conversa aqui</b>' +
+    var vazio = '<div class="empty-list"><b>Nenhuma conversa aqui</b>' +
       (state.filter === "archived" ? "Nenhuma conversa arquivada. Pressione e segure uma conversa para arquivar." : state.filter === "unread" ? "Tudo lido por aqui. Quando chegar mensagem nova, ela aparece nesta lista."
                                   : state.filter.indexOf("rec") === 0 ? "Nenhuma tentativa de recuperação neste estado. A última abordagem enviada foi em 04/12/2026 — sem novas abordagens desde então."
                                   : "Ajuste o filtro ou a busca para ver outras conversas.") + "</div>";
+    if (setHtmlSeMudou(box, vazio)) listaRenderCache = { itens: [] };
     return;
   }
-  $("convList").innerHTML = list.map(function (c) {
+  var itens = list.map(function (c) {
     var unread = c.unread > 0;
-    return '<div class="conv' + (unread ? " unread" : "") + (c.id === state.selectedId ? " selected" : "") +
+    return { key: String(c.id), html:
+      '<div class="conv' + (unread ? " unread" : "") + (c.id === state.selectedId ? " selected" : "") +
       '" role="listitem" data-open="' + c.id + '" tabindex="0" aria-label="' + esc(c.name) +
       (unread ? ", " + c.unread + " mensagens não lidas" : "") + '">' +
       '<div class="avatar" style="background:' + c.color + '">' + initials(c.name) +
@@ -1555,49 +1615,58 @@ function renderList() {
           '" aria-label="' + (unread ? "Marcar conversa de " + esc(c.name) + " como lida"
                                       : "Marcar conversa de " + esc(c.name) + " como não lida") + '">' +
           icon(unread ? "mailOpen" : "mail", 18) + "</button>" +
-      "</div></div>";
-  }).join("");
+      "</div></div>" };
+  });
+  /* Nada mudou na lista: não toca no DOM (sem piscada, sem perder rolagem). */
+  var iguais = listaRenderCache.itens.length === itens.length &&
+    itens.every(function (item, i) {
+      var atual = listaRenderCache.itens[i];
+      return atual && atual.key === item.key && atual.html === item.html && atual.node && atual.node.parentNode === box;
+    });
+  if (iguais) return;
 
-  Array.prototype.forEach.call($("convList").querySelectorAll("[data-open]"), function (row) {
-    var pressTimer = null, startX = 0, startY = 0, longPressed = false;
-    function cancelPress(){ if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; } row.classList.remove("pressing"); }
-    row.addEventListener("pointerdown", function (e) {
-      if (e.pointerType === "mouse" && e.button !== 0) return;
-      if (e.target.closest && e.target.closest("[data-toggle-read]")) return;
-      startX = e.clientX; startY = e.clientY; longPressed = false;
-      cancelPress();
-      pressTimer = setTimeout(function () {
-        pressTimer = null; longPressed = true;
-        row.classList.add("pressing");
-        if (navigator.vibrate) navigator.vibrate(30);
-        openCtxMenu(conv(row.getAttribute("data-open")), startX, startY);
-        setTimeout(function(){ row.classList.remove("pressing"); }, 250);
-      }, 500);
-    });
-    row.addEventListener("pointermove", function (e) {
-      if (pressTimer && (Math.abs(e.clientX - startX) > 10 || Math.abs(e.clientY - startY) > 10)) cancelPress();
-    });
-    row.addEventListener("pointerup", cancelPress);
-    row.addEventListener("pointercancel", cancelPress);
-    row.addEventListener("pointerleave", cancelPress);
-    row.addEventListener("contextmenu", function (e) {
-      e.preventDefault(); cancelPress(); longPressed = true;
-      openCtxMenu(conv(row.getAttribute("data-open")), e.clientX, e.clientY);
-    });
-    row.addEventListener("click", function (e) {
-      if (longPressed) { longPressed = false; e.preventDefault(); e.stopPropagation(); return; }
-      openConversation(row.getAttribute("data-open"));
-    });
-    row.addEventListener("keydown", function (e) {
-      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openConversation(row.getAttribute("data-open")); }
-    });
+  /* Âncora de rolagem: a primeira linha visível continua no mesmo lugar
+     mesmo se uma conversa nova entrar acima dela. */
+  var boxRect = box.getBoundingClientRect();
+  var ancoraKey = null, ancoraOffset = 0;
+  for (var a = 0; a < listaRenderCache.itens.length; a++) {
+    var noAncora = listaRenderCache.itens[a].node;
+    if (noAncora && noAncora.parentNode === box && noAncora.getBoundingClientRect().bottom > boxRect.top + 1) {
+      ancoraKey = listaRenderCache.itens[a].key;
+      ancoraOffset = noAncora.getBoundingClientRect().top - boxRect.top;
+      break;
+    }
+  }
+  var existentes = {};
+  listaRenderCache.itens.forEach(function (item) { existentes[item.key] = item; });
+  var desejadas = {};
+  itens.forEach(function (item, i) {
+    desejadas[item.key] = true;
+    var atual = existentes[item.key];
+    if (atual && atual.html === item.html && atual.node && atual.node.parentNode === box) {
+      item.node = atual.node;
+    } else {
+      var tpl = document.createElement("template");
+      tpl.innerHTML = item.html.trim();
+      item.node = tpl.content.firstElementChild;
+      ligarLinhaLista(item.node);
+      if (atual && atual.node && atual.node.parentNode === box) box.replaceChild(item.node, atual.node);
+    }
+    var referencia = box.children[i] || null;
+    if (referencia !== item.node) box.insertBefore(item.node, referencia);
   });
-  Array.prototype.forEach.call($("convList").querySelectorAll("[data-toggle-read]"), function (btn) {
-    btn.addEventListener("click", function (e) {
-      e.stopPropagation();
-      toggleRead(conv(btn.getAttribute("data-toggle-read")), false);
-    });
+  Array.prototype.slice.call(box.children).forEach(function (node) {
+    var key = node.getAttribute && node.getAttribute("data-open");
+    if (!key || !desejadas[key]) node.remove();
   });
+  listaRenderCache = { itens: itens };
+  delete ultimoHtmlRender.convList;
+  if (ancoraKey && box.scrollTop > 0) {
+    var ancora = itens.filter(function (item) { return item.key === ancoraKey; })[0];
+    if (ancora && ancora.node) {
+      box.scrollTop += ancora.node.getBoundingClientRect().top - box.getBoundingClientRect().top - ancoraOffset;
+    }
+  }
 }
 
 /* ---------- Conversa ---------- */
@@ -1619,7 +1688,7 @@ function renderChatHead() {
     mainAction = '<button type="button" class="btn release" id="releaseBtn">' + icon("bot") +
       '<span class="btn-label">' + "Encerrar e devolver à ELMA" + "</span></button>";
   }
-  $("chatHead").innerHTML =
+  var html =
     '<button type="button" class="icon-btn back-btn" id="backBtn" aria-label="Voltar para a lista">' + icon("back", 20) + "</button>" +
     '<div class="avatar" style="background:' + c.color + '">' + initials(c.name) + "</div>" +
      '<div class="head-id"><h2>' + esc(c.name) + "</h2><p>" + esc(c.business) + " · " +
@@ -1632,31 +1701,39 @@ function renderChatHead() {
       '<button type="button" class="icon-btn" id="fwdBtn" aria-label="Selecionar mensagens para encaminhar" title="Encaminhar">' + icon("forward", 20) + "</button>" +
       '<button type="button" class="icon-btn" id="detailsBtn" aria-label="Detalhes do chamado">' + icon("info", 20) + "</button>" +
     "</div>";
+  if (!setHtmlSeMudou($("chatHead"), html)) return false;
 
   $("backBtn").addEventListener("click", function () {
     if (fwdSelecting) { stopForwardSelect(); return; }
     navClose("chat");
   });
-  $("toggleReadBtn").addEventListener("click", function () { toggleRead(c, true); });
+  $("toggleReadBtn").addEventListener("click", function () { toggleRead(selected(), true); });
   $("detailsBtn").addEventListener("click", function () { if ($("details").classList.contains("open")) navClose("details"); else { $("details").classList.add("open"); navPush("details"); } });
   var take = $("takeBtn"); if (take) take.addEventListener("click", takeOver);
-  var res = $("resolveBtn"); if (res) res.addEventListener("click", function () { markResolved(c); });
-  var unres = $("unresolveBtn"); if (unres) unres.addEventListener("click", function () { markUnresolved(c); });
+  var res = $("resolveBtn"); if (res) res.addEventListener("click", function () { markResolved(selected()); });
+  var unres = $("unresolveBtn"); if (unres) unres.addEventListener("click", function () { markUnresolved(selected()); });
   var rel = $("releaseBtn"); if (rel) rel.addEventListener("click", function () { $("overlay").classList.add("open"); navPush("overlay"); });
   var fwd = $("fwdBtn"); if (fwd) fwd.addEventListener("click", startForwardSelect);
+  return true;
 }
 
+var stripRenderAssinatura = "";
 function renderStrip() {
   var c = selected();
+  var strip = $("controlStrip");
+  var assinatura = [c.id, c.canal, c.status, c.owner || ""].join("|");
+  if (stripRenderAssinatura === assinatura && strip.innerHTML) {
+    /* Só o cronômetro muda: atualiza o texto, sem recriar a faixa. */
+    var timer = $("autoReturn");
+    if (timer) timer.textContent = "volta à ELMA em " + fmtCountdown() + " sem atividade";
+    return false;
+  }
   var html = "";
+  var cls = "";
   if (c.canal === "rh") {
     html = icon("phone") + "<span><b>Número do RH</b> · resposta assinada" + (c.status === "answered" ? " · resolvida/respondida" : "") + "</span>";
-    var stripRh = $("controlStrip");
-    stripRh.className = "control-strip human";
-    stripRh.innerHTML = html;
-    return;
-  }
-  if (c.status === "bot") {
+    cls = "control-strip human";
+  } else if (c.status === "bot") {
     html = icon("bot") + "<span><b>ELMA atendendo</b></span>";
   } else if (c.status === "unanswered") {
     html = icon("clock") + "<span><b>Sem resposta</b> · sem transferência</span>";
@@ -1670,9 +1747,12 @@ function renderStrip() {
   } else {
     html = icon("check") + "<span><b>Conversa encerrada</b></span>";
   }
-  var strip = $("controlStrip");
-  strip.className = "control-strip " + STATUS[c.status].cls;
+  if (!cls) cls = "control-strip " + STATUS[c.status].cls;
+  stripRenderAssinatura = assinatura;
+  strip.className = cls;
   strip.innerHTML = html;
+  ultimoHtmlRender.controlStrip = html;
+  return true;
 }
 function fmtCountdown() {
   var m = Math.floor(autoReturnSeconds / 60), s = autoReturnSeconds % 60;
@@ -1991,24 +2071,101 @@ function quotedHtml(m) {
   if (!m || !m.quoted) return "";
   return '<div class="quoted"><b>' + esc(m.quoted.author || "Mensagem") + "</b>" + fmtWa(String(m.quoted.text || "").replace(/^\*[^*]+:\*\s*/, "")) + "</div>";
 }
+var mensagensRenderCache = { convId: null, itens: [] };
+function chaveMensagemRender(m, mi) {
+  if (m.msgId) return "id:" + m.msgId;
+  return "local:" + [m.sentAt || "", m.from || "", m.author || "", m.text || "", m.mediaArquivo || "", mi].join("|");
+}
+function criarNoHtml(html) {
+  var tpl = document.createElement("template");
+  tpl.innerHTML = html.trim();
+  return tpl.content.firstElementChild;
+}
+/* Atualiza só o que mudou dentro do balão (ex.: ticks de entrega/leitura),
+   preservando o nó de mídia já carregado/tocando. */
+function atualizarBolhaRender(node, html) {
+  var novo = criarNoHtml(html);
+  if (!node || !novo || !node.classList.contains("msg") || !novo.classList.contains("msg")) {
+    return { ok: false, midia: false };
+  }
+  if (node.classList.contains("system") || novo.classList.contains("system")) {
+    node.className = novo.className;
+    if (node.textContent !== novo.textContent) node.textContent = novo.textContent;
+    return { ok: true, midia: false };
+  }
+  var midiaMudou = false;
+  node.className = novo.className;
+  if (novo.hasAttribute("data-fwd-idx")) node.setAttribute("data-fwd-idx", novo.getAttribute("data-fwd-idx"));
+  function filho(el, seletor) { return el.querySelector(":scope > " + seletor); }
+  function sincronizar(seletor) {
+    var atual = filho(node, seletor), desejado = filho(novo, seletor);
+    if (atual && desejado) {
+      if (atual.outerHTML !== desejado.outerHTML) atual.outerHTML = desejado.outerHTML;
+    } else if (atual && !desejado) {
+      atual.remove();
+    } else if (!atual && desejado) {
+      var meta = filho(node, ".meta");
+      if (meta) node.insertBefore(desejado, meta); else node.appendChild(desejado);
+    }
+  }
+  sincronizar(".fwd-check");
+  sincronizar(".msg-chevron");
+  sincronizar(".author");
+  sincronizar(".quoted");
+  var mediaAtual = filho(node, ".media"), mediaNova = filho(novo, ".media");
+  var mesmaMidia = mediaAtual && mediaNova &&
+    mediaAtual.getAttribute("data-media-canal") === mediaNova.getAttribute("data-media-canal") &&
+    mediaAtual.getAttribute("data-media-arquivo") === mediaNova.getAttribute("data-media-arquivo") &&
+    mediaAtual.getAttribute("data-media-tipo") === mediaNova.getAttribute("data-media-tipo");
+  if (!mesmaMidia) {
+    if (mediaAtual && mediaNova) { node.replaceChild(mediaNova, mediaAtual); midiaMudou = true; }
+    else if (mediaAtual && !mediaNova) mediaAtual.remove();
+    else if (!mediaAtual && mediaNova) {
+      var metaMidia = filho(node, ".meta");
+      if (metaMidia) node.insertBefore(mediaNova, metaMidia); else node.appendChild(mediaNova);
+      midiaMudou = true;
+    }
+  }
+  /* Texto do balão (o <p> que não é o placeholder de mídia). */
+  var psAtual = Array.prototype.filter.call(node.querySelectorAll(":scope > p"), function (p) {
+    return !p.classList.contains("media-loading");
+  });
+  var psNovo = Array.prototype.filter.call(novo.querySelectorAll(":scope > p"), function (p) {
+    return !p.classList.contains("media-loading");
+  });
+  if (psAtual[0] && psNovo[0]) {
+    if (psAtual[0].outerHTML !== psNovo[0].outerHTML) psAtual[0].outerHTML = psNovo[0].outerHTML;
+  } else if (psAtual[0] && !psNovo[0]) {
+    psAtual[0].remove();
+  } else if (!psAtual[0] && psNovo[0]) {
+    var metaTexto = filho(node, ".meta");
+    if (metaTexto) node.insertBefore(psNovo[0], metaTexto); else node.appendChild(psNovo[0]);
+  }
+  sincronizar("p.media-loading");
+  sincronizar(".meta");
+  return { ok: true, midia: midiaMudou };
+}
 function renderMessages() {
-  var boxAntes = $("messages");
-  var grudado = forcarFimProximaRender || mensagensGrudadoFim ||
-    !boxAntes.innerHTML || boxAntes.scrollHeight - boxAntes.scrollTop - boxAntes.clientHeight < 160;
-  mensagensGrudadoFim = grudado;
-  forcarFimProximaRender = false;
+  var box = $("messages");
   var c = selected();
   var msgs = c.messages.slice().sort(function (a, b) {
     return String(a.sentAt || "").localeCompare(String(b.sentAt || ""));
   });
+  var itens = [];
   var ultimoDia = "";
   var anterior = null;
-  $("messages").innerHTML = msgs.map(function (m, mi) {
-    var chip = "";
+  msgs.forEach(function (m, mi) {
     var rotulo = dayLabel(m.sentAt);
-    if (rotulo && rotulo !== ultimoDia) { ultimoDia = rotulo; chip = '<div class="day-chip">' + esc(rotulo) + "</div>"; }
+    if (rotulo && rotulo !== ultimoDia) {
+      ultimoDia = rotulo;
+      itens.push({ key: "dia:" + rotulo + ":" + chaveMensagemRender(m, mi),
+        html: '<div class="day-chip">' + esc(rotulo) + "</div>" });
+    }
     if (m.from === "system") {
-      return chip + '<div class="msg system">' + esc(m.text) + " · " + esc(m.time) + "</div>";
+      itens.push({ key: chaveMensagemRender(m, mi),
+        html: '<div class="msg system">' + esc(m.text) + " · " + esc(m.time) + "</div>" });
+      anterior = m;
+      return;
     }
     /* Nome só na primeira mensagem da sequência da mesma pessoa:
        as seguintes vão sem assinatura; se o cliente/colaborador (ou
@@ -2019,17 +2176,115 @@ function renderMessages() {
     var body = mediaHtml(m) + (m.text
       ? (m.from === "human" && !mesmaSequencia
           ? '<p><strong>' + esc(signatureOf(m)) + "</strong> " + fmtWa(String(m.text).replace(/^\*[^*]+:\*\s*/, "")) + "</p>"
-          : "<p>" + fmtWa(String(m.text).replace(/^\*[^*]+:\*\s*/,"")) + "</p>")
+          : "<p>" + fmtWa(String(m.text).replace(/^\*[^*]+:\*\s*/, "")) + "</p>")
       : "");
     anterior = m;
     var meta = '<div class="meta">' + esc(m.time) + (m.from === "client" ? "" : ticks(m)) + "</div>";
     var sel = fwdSelected[mi] ? " fwd-sel" : "";
-    return chip + '<div class="msg ' + m.from + sel + '" data-fwd-idx="' + mi + '"><span class="fwd-check">' + (fwdSelected[mi] ? "✓" : "") + '</span><button type="button" class="msg-chevron" data-msg-menu="' + mi + '" aria-label="Ações da mensagem" title="Ações da mensagem">⌄</button>' + author + quotedHtml(m) + body + meta + "</div>";
-  }).join("") || '<div class="day-chip">Sem mensagens sincronizadas</div>';
-  if (grudado) { rolarMensagensFim(); agendarRolarFim(); }
-  if (window.carregarMidiasPainel) window.carregarMidiasPainel();
-}
+    itens.push({ key: chaveMensagemRender(m, mi), msg: m,
+      html: '<div class="msg ' + m.from + sel + '" data-fwd-idx="' + mi + '"><span class="fwd-check">' + (fwdSelected[mi] ? "✓" : "") + '</span><button type="button" class="msg-chevron" data-msg-menu="' + mi + '" aria-label="Ações da mensagem" title="Ações da mensagem">⌄</button>' + author + quotedHtml(m) + body + meta + "</div>" });
+  });
+  if (!itens.length) {
+    itens = [{ key: "vazio", html: '<div class="day-chip">Sem mensagens sincronizadas</div>' }];
+  }
 
+  var mesmaConversa = mensagensRenderCache.convId === c.id;
+  /* Mensagem otimista que o servidor confirmou ganha msgId: reaproveita
+     a chave local do mesmo balão para não recriar o nó. */
+  if (mesmaConversa) {
+    itens.forEach(function (item, i) {
+      var atual = mensagensRenderCache.itens[i];
+      if (item.msg && item.msg.msgId && atual && atual.key.indexOf("local:") === 0 &&
+          atual.msg && atual.msg.from === item.msg.from &&
+          String(atual.msg.text || "") === String(item.msg.text || "")) {
+        item.key = atual.key;
+      }
+    });
+  }
+
+  var grudado = forcarFimProximaRender || mensagensGrudadoFim ||
+    !box.innerHTML || box.scrollHeight - box.scrollTop - box.clientHeight < 160;
+  mensagensGrudadoFim = grudado;
+  forcarFimProximaRender = false;
+
+  /* Primeira abertura/troca de conversa: monta tudo de uma vez. */
+  if (!mesmaConversa || !box.children.length) {
+    box.innerHTML = itens.map(function (item) { return item.html; }).join("");
+    itens.forEach(function (item, i) { item.node = box.children[i] || null; });
+    mensagensRenderCache = { convId: c.id, itens: itens };
+    delete ultimoHtmlRender.messages;
+    if (grudado) { rolarMensagensFim(); agendarRolarFim(); }
+    if (window.carregarMidiasPainel) window.carregarMidiasPainel();
+    return true;
+  }
+
+  /* Sync sem mudança visível: não toca no DOM. É aqui que a piscada morre. */
+  var iguais = mensagensRenderCache.itens.length === itens.length &&
+    itens.every(function (item, i) {
+      var atual = mensagensRenderCache.itens[i];
+      return atual && atual.key === item.key && atual.html === item.html &&
+        atual.node && atual.node.parentNode === box;
+    });
+  if (iguais) return false;
+
+  /* Âncora: quem rolou para cima continua vendo a mesma mensagem,
+     mesmo se algo mudar acima; quem está no fim continua no fim. */
+  var boxRect = box.getBoundingClientRect();
+  var ancoraKey = null, ancoraOffset = 0;
+  for (var a = 0; a < mensagensRenderCache.itens.length; a++) {
+    var noAncora = mensagensRenderCache.itens[a].node;
+    if (noAncora && noAncora.parentNode === box && noAncora.getBoundingClientRect().bottom > boxRect.top + 1) {
+      ancoraKey = mensagensRenderCache.itens[a].key;
+      ancoraOffset = noAncora.getBoundingClientRect().top - boxRect.top;
+      break;
+    }
+  }
+
+  var mudouMidia = false;
+  itens.forEach(function (item, i) {
+    var atual = mensagensRenderCache.itens[i];
+    if (atual && atual.key === item.key && atual.html === item.html &&
+        atual.node && atual.node.parentNode === box) {
+      item.node = atual.node;
+      return;
+    }
+    if (atual && atual.key === item.key && atual.node && atual.node.parentNode === box) {
+      var r = atualizarBolhaRender(atual.node, item.html);
+      if (r.ok) {
+        item.node = atual.node;
+        if (r.midia) mudouMidia = true;
+        return;
+      }
+    }
+    item.node = criarNoHtml(item.html);
+    if (item.html.indexOf("data-media-arquivo") !== -1) mudouMidia = true;
+    if (atual && atual.node && atual.node.parentNode === box) box.replaceChild(item.node, atual.node);
+    else box.appendChild(item.node);
+  });
+  /* Remove balões que saíram e garante a ordem sem recriar os demais. */
+  var desejados = {};
+  itens.forEach(function (item) { desejados[item.key] = true; });
+  mensagensRenderCache.itens.forEach(function (item) {
+    if (!desejados[item.key] && item.node && item.node.parentNode === box) item.node.remove();
+  });
+  itens.forEach(function (item, i) {
+    var referencia = box.children[i] || null;
+    if (referencia !== item.node) box.insertBefore(item.node, referencia);
+  });
+  mensagensRenderCache = { convId: c.id, itens: itens };
+
+  if (grudado) {
+    rolarMensagensFim();
+    requestAnimationFrame(rolarMensagensFim);
+  } else if (ancoraKey) {
+    var ancora = itens.filter(function (item) { return item.key === ancoraKey; })[0];
+    if (ancora && ancora.node) {
+      box.scrollTop += ancora.node.getBoundingClientRect().top - box.getBoundingClientRect().top - ancoraOffset;
+    }
+  }
+  if (mudouMidia && window.carregarMidiasPainel) window.carregarMidiasPainel();
+  return true;
+}
 var QUICK = [
   "Bom dia! Aqui é da PRIME, já estou verificando para você.",
   "Pode me confirmar o número do pedido?",
@@ -2042,40 +2297,112 @@ var QUICK = [
    ou ao fechar/reabrir o app. Nada vai para localStorage/banco. */
 var rascunhosComposer = {};
 
+var composerRenderCache = { assinatura: "", quickAssinatura: "", citacaoAssinatura: "" };
+function sincronizarComposerAtual(input) {
+  input.style.height = "auto";
+  input.style.height = Math.min(input.scrollHeight, 130) + "px";
+  var temTexto = !!input.value.trim();
+  var send = $("sendBtn"), mic = $("micBtn"), quick = $("quickReplies");
+  if (send) send.hidden = !temTexto;
+  if (mic) mic.hidden = temTexto;
+  if (quick) quick.hidden = !!input.value;
+}
+function ligarQuickComposer(zone, input) {
+  Array.prototype.forEach.call(zone.querySelectorAll("[data-quick]"), function (btn) {
+    btn.addEventListener("click", function () {
+      input.value = QUICK[Number(btn.getAttribute("data-quick"))];
+      input.focus();
+      input.dispatchEvent(new Event("input"));
+    });
+  });
+}
+function ligarCancelReply(zone) {
+  var cr = zone.querySelector("#cancelReply");
+  if (cr) cr.addEventListener("click", function () { limparCitacao(); renderComposer(); });
+}
 function renderComposer() {
   var c = selected();
   var zone = $("composerZone");
-  /* Redesenho no meio da digitação (mensagem nova/sync) não pode roubar
-     o foco nem o cursor de quem está escrevendo nesta conversa. */
-  var ativo = document.activeElement;
-  var focoComposer = ativo && ativo.id === "composerInput" && ativo.getAttribute("data-conv-id") === String(c.id)
-    ? { inicio: ativo.selectionStart, fim: ativo.selectionEnd } : null;
-  /* Erro/sync redesenhando a tela nunca apaga a digitação: captura o texto
-     atual da caixa (mesmo sem evento input, ex. IME/autocompletar) antes. */
+  /* Captura a digitação atual (mesmo sem evento input, ex. IME/
+     autocompletar). Caixa vazia NÃO apaga rascunho: ele pode ter sido
+     restaurado por uma falha de envio e ainda vai entrar na caixa. */
   var caixaAtual = $("composerInput");
-  if (caixaAtual && caixaAtual.getAttribute("data-conv-id")) {
-    var convCaixa = caixaAtual.getAttribute("data-conv-id");
-    if (caixaAtual.value) rascunhosComposer[convCaixa] = caixaAtual.value;
-    else delete rascunhosComposer[convCaixa];
+  if (caixaAtual && caixaAtual.getAttribute("data-conv-id") && caixaAtual.value) {
+    rascunhosComposer[caixaAtual.getAttribute("data-conv-id")] = caixaAtual.value;
   }
   if (typeof gravador !== "undefined" && gravador) {
-    /* Gravando: a barra fica no lugar do composer em qualquer
-       redesenho (sync/mensagem nova) e em qualquer conversa, para
-       não enviar para a pessoa errada nem perder o indicador. */
+    /* Gravando: a barra já está na tela — sync não recria nem religa
+       botões, só o cronômetro/onda continuam atualizando. */
+    if (zone.querySelector(".rec-bar")) { atualizarRecBar(); return false; }
     zone.innerHTML = recBarHtml();
+    composerRenderCache = { assinatura: "rec", quickAssinatura: "", citacaoAssinatura: "" };
+    delete ultimoHtmlRender.composerZone;
     ligarRecBar();
     atualizarRecBar();
-    return;
+    return true;
   }
   if (c.canal === "rh" || c.status === "human-me") {
     if (replyToConvId !== c.id) limparCitacao();
     var citacao = replyToMsg ? '<div class="quoted-preview"><div style="flex:1;min-width:0"><b>Respondendo a ' + esc(replyToMsg.author || c.name) + '</b><span>' + esc(msgTextoCopia(replyToMsg).replace(/^\*[^*]+:\*\s*/, "")) + '</span></div><button type="button" id="cancelReply" aria-label="Cancelar citação">×</button></div>' : "";
+    var citacaoAssinatura = replyToMsg ? String(replyToMsg.msgId || "") + "|" + String(replyToMsg.text || "") : "";
+    var quickBotoes = QUICK.map(function (q, i) {
+      return '<button type="button" data-quick="' + i + '">' + esc(q.length > 42 ? q.slice(0, 42) + "…" : q) + "</button>";
+    }).join("");
+    var quickAssinatura = QUICK.join("\u0001");
+    var assinatura = "edit|" + c.id + "|" + c.canal;
+    var inputAtual = zone.querySelector("#composerInput");
+
+    /* Mesma conversa e mesmo composer: NÃO recria a caixa. Foco, cursor,
+       teclado e rascunho ficam exatamente como estão durante o sync.
+       Só citação, respostas rápidas ou rascunho externo mudam no lugar. */
+    if (inputAtual && composerRenderCache.assinatura === assinatura &&
+        inputAtual.getAttribute("data-conv-id") === String(c.id)) {
+      var mudou = false;
+      if (composerRenderCache.citacaoAssinatura !== citacaoAssinatura) {
+        var previewAtual = zone.querySelector(".quoted-preview");
+        if (previewAtual) previewAtual.remove();
+        if (citacao) { zone.insertAdjacentHTML("afterbegin", citacao); ligarCancelReply(zone); }
+        composerRenderCache.citacaoAssinatura = citacaoAssinatura;
+        mudou = true;
+      }
+      var quickAtual = zone.querySelector("#quickReplies");
+      if (quickAtual && composerRenderCache.quickAssinatura !== quickAssinatura) {
+        quickAtual.innerHTML = quickBotoes;
+        ligarQuickComposer(zone, inputAtual);
+        composerRenderCache.quickAssinatura = quickAssinatura;
+        mudou = true;
+      }
+      var desejado = rascunhosComposer[c.id] || "";
+      if (inputAtual.value !== desejado) {
+        /* Mudança externa (ex.: texto voltou após falha de envio):
+           entra na mesma caixa, cursor no fim, sem trocar o nó. */
+        inputAtual.value = desejado;
+        sincronizarComposerAtual(inputAtual);
+        if (document.activeElement === inputAtual) {
+          try { inputAtual.setSelectionRange(desejado.length, desejado.length); } catch (e) {}
+        }
+        mudou = true;
+      } else {
+        /* Garante atalhos/enviar/microfone coerentes sem redesenhar. */
+        var temTexto = !!inputAtual.value.trim();
+        var sendAtual = $("sendBtn"), micAtual = $("micBtn");
+        if ((sendAtual && sendAtual.hidden === temTexto) ||
+            (micAtual && micAtual.hidden === !temTexto) ||
+            (quickAtual && quickAtual.hidden !== !!inputAtual.value)) {
+          sincronizarComposerAtual(inputAtual);
+        }
+      }
+      return mudou;
+    }
+
+    /* Troca de conversa/modo: aí sim monta o composer da conversa. */
+    var ativo = document.activeElement;
+    var focoComposer = ativo && ativo.id === "composerInput" && ativo.getAttribute("data-conv-id") === String(c.id)
+      ? { inicio: ativo.selectionStart, fim: ativo.selectionEnd } : null;
     var rascunho = rascunhosComposer[c.id] || "";
     zone.innerHTML = citacao +
       /* Atalhos só com a caixa vazia: digitou (ou tem rascunho), somem. */
-      '<div class="quick" id="quickReplies"' + (rascunho ? " hidden" : "") + ">" + QUICK.map(function (q, i) {
-        return '<button type="button" data-quick="' + i + '">' + esc(q.length > 42 ? q.slice(0, 42) + "…" : q) + "</button>";
-      }).join("") + "</div>" +
+      '<div class="quick" id="quickReplies"' + (rascunho ? " hidden" : "") + ">" + quickBotoes + "</div>" +
       '<div class="composer">' +
         '<button type="button" class="icon-btn" id="attachBtn" aria-label="Anexar mídia" title="Anexar mídia">' + icon("attach", 20) + "</button>" +
         '<textarea id="composerInput" rows="1" placeholder="Mensagem" aria-label="Escrever resposta"></textarea>' +
@@ -2083,25 +2410,18 @@ function renderComposer() {
         '<button type="button" class="send-btn" id="sendBtn" aria-label="Enviar mensagem" hidden>' + icon("send", 20) + "</button>" +
         '<input type="file" id="attachInput" hidden accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip">' +
       "</div>";
+    composerRenderCache = { assinatura: assinatura, quickAssinatura: quickAssinatura, citacaoAssinatura: citacaoAssinatura };
+    delete ultimoHtmlRender.composerZone;
     var input = $("composerInput");
-    var cr = $("cancelReply"); if (cr) cr.addEventListener("click", function () { limparCitacao(); renderComposer(); });
+    ligarCancelReply(zone);
     input.addEventListener("keydown", function (e) {
       if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); }
     });
-    function sincronizarComposer() {
-      input.style.height = "auto";
-      input.style.height = Math.min(input.scrollHeight, 130) + "px";
-      var temTexto = !!input.value.trim();
-      $("sendBtn").hidden = !temTexto;
-      $("micBtn").hidden = temTexto;
-      var quick = $("quickReplies");
-      if (quick) quick.hidden = !!input.value;
-    }
     input.addEventListener("input", function () {
       if (input.value) rascunhosComposer[c.id] = input.value;
       else delete rascunhosComposer[c.id];
       autoReturnSeconds = autoReturnMinutes * 60;
-      sincronizarComposer();
+      sincronizarComposerAtual(input);
     });
     /* Fechar o teclado (blur) também grava o rascunho: nada se perde. */
     input.addEventListener("blur", function () {
@@ -2111,7 +2431,7 @@ function renderComposer() {
     input.setAttribute("data-conv-id", String(c.id));
     if (rascunho) {
       input.value = rascunho;
-      sincronizarComposer();
+      sincronizarComposerAtual(input);
     }
     if (focoComposer) {
       input.focus();
@@ -2125,15 +2445,13 @@ function renderComposer() {
       if (f) abrirAnexo(f, f.name);
     });
     $("micBtn").addEventListener("click", gravarAudio);
-    Array.prototype.forEach.call(zone.querySelectorAll("[data-quick]"), function (btn) {
-      btn.addEventListener("click", function () {
-        input.value = QUICK[Number(btn.getAttribute("data-quick"))];
-        input.focus();
-        input.dispatchEvent(new Event("input"));
-      });
-    });
-  } else if (c.status === "waiting" || c.status === "unanswered" || c.status === "bot") {
-    zone.innerHTML =
+    ligarQuickComposer(zone, input);
+    return true;
+  }
+
+  var htmlBloqueado;
+  if (c.status === "waiting" || c.status === "unanswered" || c.status === "bot") {
+    htmlBloqueado =
       '<div class="locked-box">' + icon(c.status === "waiting" ? "clock" : "bot", 22) +
       "<p>" + (c.status === "waiting"
         ? "<b>Fila de " + esc(c.sector) + ".</b> Assuma para responder pelo número da ELMA. Ela pausa aqui."
@@ -2141,30 +2459,34 @@ function renderComposer() {
         ? "<b>Sem resposta.</b> Não houve transferência; assuma para responder pelo número da ELMA."
         : "<b>ELMA atendendo.</b> Assuma para responder; ela pausa aqui.") +
       '</p><button type="button" class="btn take" id="takeBtn2">' + icon("hand") + "Assumir e responder</button></div>";
-    $("takeBtn2").addEventListener("click", takeOver);
   } else if (c.status === "human-other") {
-    zone.innerHTML =
+    htmlBloqueado =
       '<div class="locked-box">' + icon("hand", 22) +
       "<p><b>" + esc(c.owner) + " está atendendo.</b> Só quem assumiu responde.</p></div>";
   } else {
-    zone.innerHTML =
+    htmlBloqueado =
       '<div class="locked-box">' + icon("check", 22) +
       "<p><b>Conversa encerrada.</b> O histórico fica registrado no chamado " + esc(c.ticket) + ".</p>" +
       '<button type="button" class="btn" id="reopenBtn">Reabrir conversa</button></div>';
-    $("reopenBtn").addEventListener("click", function () {
-      c.status = "bot"; c.owner = "ELMA";
-      c.messages.push({ from: "system", text: "Conversa reaberta · ELMA retomou o atendimento", time: nowTime() });
-      c.events.unshift({ text: "Conversa reaberta", time: nowTime(), kind: "" });
-      renderAll(true);
-      toast("Conversa reaberta.");
-    });
   }
+  if (!setHtmlSeMudou(zone, htmlBloqueado)) return false;
+  composerRenderCache = { assinatura: "locked|" + c.id, quickAssinatura: "", citacaoAssinatura: "" };
+  var take2 = $("takeBtn2"); if (take2) take2.addEventListener("click", takeOver);
+  var reopen = $("reopenBtn");
+  if (reopen) reopen.addEventListener("click", function () {
+    var atual = selected();
+    atual.status = "bot"; atual.owner = "ELMA";
+    atual.messages.push({ from: "system", text: "Conversa reaberta · ELMA retomou o atendimento", time: nowTime() });
+    atual.events.unshift({ text: "Conversa reaberta", time: nowTime(), kind: "" });
+    renderAll(true);
+    toast("Conversa reaberta.");
+  });
+  return true;
 }
-
 function renderDetails() {
   var c = selected();
   var unread = c.unread > 0;
-  $("details").innerHTML =
+  var html =
     '<div class="detail-card"><div class="avatar" style="background:' + c.color + '">' + initials(c.name) + "</div>" +
       "<b>" + esc(c.name) + "</b><span>" + esc(c.business) + "</span></div>" +
     "<h3>Chamado</h3>" +
@@ -2197,9 +2519,11 @@ function renderDetails() {
         "<time>" + esc(e.time) + "</time></span></li>";
     }).join("") + "</ul>" +
     '<p class="note">A ELMA tria e redireciona para a fila do setor neste painel; o responsável assume (a ELMA pausa só nesta conversa) e responde pelo <b>próprio número da ELMA</b> via API/WAHA, assinado com nome e sobrenome — nunca por outro número. No canal RH não há assumir: responde direto pelo número do RH, assinado. Na ELMA, encerrar devolve ao bot; transferir muda a fila mantendo o histórico.</p>';
+  if (!setHtmlSeMudou($("details"), html)) return false;
 
-  $("detailToggleRead").addEventListener("click", function () { toggleRead(c, true); });
+  $("detailToggleRead").addEventListener("click", function () { toggleRead(selected(), true); });
   var tb=$("transferBtn"); if(tb) tb.addEventListener("click", function () {
+    var c = selected();
     var to = $("transferSector").value;
     var from = c.sector;
     c.sector = to;
@@ -2238,21 +2562,22 @@ function renderViewChrome(){
   if(bnElma){bnElma.setAttribute("aria-pressed",String(!isRh));var b2=$("bnElmaBadge");b2.hidden=!elmaWaiting;b2.textContent=elmaWaiting||"";}
 
   if (isRh) {
-    $("sectorFilters").innerHTML = "";
-    $("adminSummary").innerHTML = "";
+    setHtmlSeMudou($("sectorFilters"), "");
+    setHtmlSeMudou($("adminSummary"), "");
     return;
   }
   var chips = [
     { key: "triagem", label: "Triagem · aguardando" },
     { key: "all", label: "Todos" }
   ].concat(SECTORS.map(function(sec){ return { key: sec, label: sec }; }));
-  $("sectorFilters").innerHTML = chips.map(function(ch){
+  var chipsHtml = chips.map(function(ch){
     var n = ch.key === "all" ? conversations.filter(function(c){ return c.canal !== "rh"; }).length
       : ch.key === "triagem" ? elmaWaiting
       : conversations.filter(function(c){ return c.canal !== "rh" && c.sector === ch.key; }).length;
     var dot = (ch.key === "all" || ch.key === "triagem") ? "" : '<span class="sector-dot" style="background:' + SECTOR_COLORS[ch.key] + '"></span>';
     return '<button type="button" class="sector-chip" data-sector="' + esc(ch.key) + '" aria-pressed="' + (state.sector===ch.key) + '">' + dot + esc(ch.label) + '<span class="n">' + n + "</span></button>";
   }).join("");
+  if (setHtmlSeMudou($("sectorFilters"), chipsHtml))
   Array.prototype.forEach.call($("sectorFilters").querySelectorAll("[data-sector]"), function(btn){
     btn.addEventListener("click", function(){
       state.sector = btn.getAttribute("data-sector");
@@ -2261,7 +2586,7 @@ function renderViewChrome(){
       renderAll(false);
     });
   });
-  $("adminSummary").innerHTML =
+  var resumoHtml =
     '<div class="admin-summary"><h3>Filas por setor <span>aba ELMA</span></h3><div class="sector-grid">' +
     SECTORS.map(function(sec){
       var list = conversations.filter(function(c){return c.canal !== "rh" && c.sector===sec;});
@@ -2272,6 +2597,7 @@ function renderViewChrome(){
         '<b><span class="sector-dot" style="background:' + SECTOR_COLORS[sec] + '"></span>' + esc(sec) + "</b>" +
         "<span>" + waiting + " aguardando · " + unread + " não lida(s)<br>" + human + " com humano · " + list.length + " chamado(s)</span></button>";
     }).join("") + "</div></div>";
+  if (setHtmlSeMudou($("adminSummary"), resumoHtml))
   Array.prototype.forEach.call($("adminSummary").querySelectorAll("[data-sector-card]"), function(btn){
     btn.addEventListener("click", function(){
       var sec = btn.getAttribute("data-sector-card");
@@ -2739,20 +3065,24 @@ function renderAll(keepChat) {
   renderList();
   if (!selected()) {
     /* Sem conversas ainda (antes do login/carregamento): nada de quebrar. */
-    $("chatHead").innerHTML = "";
-    $("controlStrip").innerHTML = "";
-    $("messages").innerHTML = "";
-    $("composerZone").innerHTML = "";
-    $("details").innerHTML = "";
+    setHtmlSeMudou($("chatHead"), "");
+    setHtmlSeMudou($("controlStrip"), "");
+    stripRenderAssinatura = "";
+    setHtmlSeMudou($("messages"), "");
+    mensagensRenderCache = { convId: null, itens: [] };
+    setHtmlSeMudou($("composerZone"), "");
+    composerRenderCache = { assinatura: "", quickAssinatura: "", citacaoAssinatura: "" };
+    setHtmlSeMudou($("details"), "");
     return;
   }
   renderChatHead();
   renderStrip();
-  renderMessages();
-  renderComposer();
+  var mensagensMudaram = renderMessages();
+  var composerMudou = renderComposer();
   renderDetails();
-  /* Composer/detalhes mudam a altura útil depois das mensagens: reafirma o fim. */
-  if (mensagensGrudadoFim) agendarRolarFim();
+  /* Só reafirma o fim quando mensagens/composer realmente mudaram:
+     sync idêntico não mexe na rolagem (sem salto nem piscada). */
+  if (mensagensGrudadoFim && (mensagensMudaram || composerMudou)) agendarRolarFim();
 }
 
 /* ---------- Histórico (botão voltar do celular) ---------- */
@@ -3464,7 +3794,7 @@ fillSignupSectors();
 renderAll(false);
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/js/painel-elma-data.js?v=20270101rec"></script>
+<script src="assets/js/painel-elma-data.js?v=20270101sync"></script>
 <script>
 if ("serviceWorker" in navigator) {
   /* Atualização forçada: nunca ficar preso numa versão antiga em cache.
