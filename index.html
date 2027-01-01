@@ -1649,8 +1649,8 @@ function fmtCountdown() {
 }
 
 function signatureOf(m) {
-  /* Toda resposta humana sai assinada no formato do WhatsApp: *Nome Sobrenome:* */
-  return "*" + (m.author || "Daniel César") + ":*";
+  /* No WhatsApp sai *Nome Sobrenome:*; no painel quem renderiza o negrito é o <strong>, sem asteriscos */
+  return (m.author || "Daniel César") + ":";
 }
 function fmtWa(t) {
   var h = esc(t);
@@ -1958,7 +1958,7 @@ function citarMensagem(idx) {
 function limparCitacao() { replyToMsg = null; replyToConvId = null; }
 function quotedHtml(m) {
   if (!m || !m.quoted) return "";
-  return '<div class="quoted"><b>' + esc(m.quoted.author || "Mensagem") + "</b>" + esc(m.quoted.text || "") + "</div>";
+  return '<div class="quoted"><b>' + esc(m.quoted.author || "Mensagem") + "</b>" + fmtWa(String(m.quoted.text || "").replace(/^\*[^*]+:\*\s*/, "")) + "</div>";
 }
 function renderMessages() {
   var boxAntes = $("messages");
@@ -1981,7 +1981,7 @@ function renderMessages() {
     var author = m.author ? '<div class="author">' + esc(m.author) + (m.from === "human" ? " · respondeu pelo painel" : "") + "</div>" : "";
     var body = mediaHtml(m) + (m.text
       ? (m.from === "human"
-          ? '<p><strong>' + esc(signatureOf(m)) + "</strong> " + esc(m.text) + "</p>"
+          ? '<p><strong>' + esc(signatureOf(m)) + "</strong> " + fmtWa(String(m.text).replace(/^\*[^*]+:\*\s*/, "")) + "</p>"
           : "<p>" + fmtWa(String(m.text).replace(/^\*[^*]+:\*\s*/,"")) + "</p>")
       : "");
     var meta = '<div class="meta">' + esc(m.time) + (m.from === "client" ? "" : ticks(m)) + "</div>";
@@ -2004,7 +2004,7 @@ function renderComposer() {
   var zone = $("composerZone");
   if (c.canal === "rh" || c.status === "human-me") {
     if (replyToConvId !== c.id) limparCitacao();
-    var citacao = replyToMsg ? '<div class="quoted-preview"><div style="flex:1;min-width:0"><b>Respondendo a ' + esc(replyToMsg.author || c.name) + '</b><span>' + esc(msgTextoCopia(replyToMsg)) + '</span></div><button type="button" id="cancelReply" aria-label="Cancelar citação">×</button></div>' : "";
+    var citacao = replyToMsg ? '<div class="quoted-preview"><div style="flex:1;min-width:0"><b>Respondendo a ' + esc(replyToMsg.author || c.name) + '</b><span>' + esc(msgTextoCopia(replyToMsg).replace(/^\*[^*]+:\*\s*/, "")) + '</span></div><button type="button" id="cancelReply" aria-label="Cancelar citação">×</button></div>' : "";
     zone.innerHTML = citacao +
       '<div class="quick">' + QUICK.map(function (q, i) {
         return '<button type="button" data-quick="' + i + '">' + esc(q.length > 42 ? q.slice(0, 42) + "…" : q) + "</button>";
