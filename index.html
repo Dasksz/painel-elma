@@ -1719,12 +1719,34 @@ function fwdAtualizaBarra() {
   var fc = $("fwdCopySel"); if (fc) { fc.disabled = !n; fc.style.opacity = n ? "1" : ".5"; }
   $("fwdGo").style.opacity = n ? "1" : ".5";
 }
+/* Ao selecionar, a mensagem escolhida ancora no limite da conversa:
+   se há mensagens abaixo dela, fica no limite superior (as de baixo
+   aparecem em seguida); se não há nada abaixo, fica no limite inferior. */
+function fwdAncoraSelecionada(idx) {
+  var box = $("messages");
+  var el = box.querySelector('[data-fwd-idx="' + idx + '"]');
+  if (!el) return;
+  var todas = box.querySelectorAll(".msg");
+  var temAbaixo = todas.length > 0 && todas[todas.length - 1] !== el;
+  mensagensGrudadoFim = !temAbaixo;
+  function ancora() {
+    if (!temAbaixo) { rolarMensagensFim(); return; }
+    var delta = el.getBoundingClientRect().top - box.getBoundingClientRect().top - 8;
+    box.scrollTop += delta;
+  }
+  ancora();
+  requestAnimationFrame(ancora);
+  setTimeout(ancora, 60);
+}
 function startForwardSelect(preIdx) {
   fwdSelecting = true; fwdSelected = {};
   if (preIdx !== undefined && preIdx !== null) fwdSelected[preIdx] = true;
   document.body.classList.add("fwd-selecting");
   $("fwdBar").classList.add("open");
+  if (preIdx !== undefined && preIdx !== null &&
+      Number(preIdx) < fwdMsgsOrdenadas().length - 1) mensagensGrudadoFim = false;
   renderMessages(); fwdAtualizaBarra();
+  if (preIdx !== undefined && preIdx !== null) fwdAncoraSelecionada(preIdx);
   toast("Toque nas mensagens para selecionar");
 }
 function stopForwardSelect() {
@@ -1756,6 +1778,7 @@ document.addEventListener("click", function (e) {
   el.classList.toggle("fwd-sel", !!fwdSelected[i]);
   var chk = el.querySelector(".fwd-check"); if (chk) chk.textContent = fwdSelected[i] ? "✓" : "";
   fwdAtualizaBarra();
+  if (fwdSelected[i]) fwdAncoraSelecionada(i);
 });
 /* Menu da mensagem (padrão WhatsApp): segurar no celular, setinha no
    hover ou botão direito no PC. Copiar mensagem inteira, selecionar
