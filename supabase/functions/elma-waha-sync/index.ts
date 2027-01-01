@@ -503,6 +503,15 @@ async function acaoPainel(
     return Array.isArray(lista) && lista.map(canonico).includes(canonico(telefone));
   };
 
+  let replyTo: string | null = null;
+  if (body.reply_to) {
+    const { data: citada } = await supabase.from("elma_mensagens")
+      .select("id").eq("canal", canalNome).eq("chat_id", chatId)
+      .eq("id", String(body.reply_to)).maybeSingle();
+    if (!citada) return json({ error: "mensagem citada não encontrada nesta conversa" }, 400);
+    replyTo = citada.id;
+  }
+
   if (body.action === "release" && canalNome === "rh") return json({ ok: true, canal: canalNome });
   if (body.action === "release") {
     let avisoEnviado = false;
@@ -538,6 +547,7 @@ async function acaoPainel(
       session: "default", chatId,
       file: { mimetype, filename, data },
     };
+    if (replyTo) payload.reply_to = replyTo;
     if (endpoint === "sendVoice") payload.convert = true;
     else if (caption) payload.caption = `*${nome}:* ${caption}`;
     let wahaId: string | boolean = false;
@@ -584,7 +594,7 @@ async function acaoPainel(
     }, 403);
   }
   const assinado = `*${nome}:* ${texto}`;
-  const wahaId = await enviarWaha(canal, chatId, assinado);
+  const wahaId = await enviarWaha(canal, chatId, assinado, replyTo);
   if (!wahaId) return json({ error: "WAHA não aceitou o envio; nada foi registrado como enviado" }, 502);
   const msgId = typeof wahaId === "string" && wahaId ? wahaId : `painel-${crypto.randomUUID()}`;
   await supabase.from("elma_mensagens").upsert({
@@ -603,12 +613,12 @@ async function acaoPainel(
   return json({ ok: true, id: msgId, canal: canalNome });
 }
 
-async function enviarWaha(canal: Canal, chatId: string, texto: string): Promise<string | boolean> {
+async function enviarWaha(canal: Canal, chatId: string, texto: string, replyTo?: string | null): Promise<string | boolean> {
   try {
     const r = await fetch(`${canal.base}/api/sendText`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Api-Key": canal.key },
-      body: JSON.stringify({ session: "default", chatId, text: texto }),
+      body: JSON.stringify({ session: "default", chatId, text: texto, ...(replyTo ? { reply_to: replyTo } : {}) }),
       signal: AbortSignal.timeout(30000),
     });
     if (!r.ok) return false;

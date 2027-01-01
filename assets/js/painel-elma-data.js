@@ -836,10 +836,10 @@
 
   /* Etapa 3: assumir/responder/encerrar via Edge Function (autenticado).
      A trava de teste fica no servidor: número não liberado não recebe. */
-  window.painelAcao = async function (action, conversa, texto) {
+  window.painelAcao = async function (action, conversa, texto, replyTo) {
     var chatId = conversa.id.split("|").slice(1).join("|");
     var r = await comTimeout(client.functions.invoke("elma-waha-sync", {
-      body: { action: action, canal: conversa.canal, chat_id: chatId, texto: texto || "" },
+      body: { action: action, canal: conversa.canal, chat_id: chatId, texto: texto || "", reply_to: replyTo || null },
     }), 45000, "acao");
     if (r.error) {
       var detalhe = "";
@@ -848,7 +848,7 @@
     }
     return r.data;
   };
-  window.painelMidiaEnviar = async function (conversa, blob, filename, caption) {
+  window.painelMidiaEnviar = async function (conversa, blob, filename, caption, replyTo) {
     var buf = await blob.arrayBuffer();
     var bytes = new Uint8Array(buf), bin = "";
     for (var i = 0; i < bytes.length; i += 0x8000) {
@@ -858,7 +858,7 @@
     var r = await comTimeout(client.functions.invoke("elma-waha-sync", {
       body: { action: "send_media", canal: conversa.canal, chat_id: chatId,
         data: btoa(bin), mimetype: blob.type || "application/octet-stream",
-        filename: filename || "arquivo", caption: caption || "" },
+        filename: filename || "arquivo", caption: caption || "", reply_to: replyTo || null },
     }), 90000, "midia");
     if (r.error) {
       var detalhe = "";
