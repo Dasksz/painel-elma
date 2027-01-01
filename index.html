@@ -1154,7 +1154,8 @@ var STATUS = {
   bot:     { label: "ELMA atendendo",    cls: "bot" },
   "human-me":    { label: "Você assumiu", cls: "human" },
   "human-other": { label: "Humano atendendo", cls: "human" },
-  closed:  { label: "Encerrada",         cls: "closed" }
+  closed:  { label: "Encerrada",         cls: "closed" },
+  answered:{ label: "Respondida",        cls: "human" }
 };
 
 var conversations = [];
@@ -1302,18 +1303,18 @@ function renderStats() {
   var waiting = scope.filter(function (c) { return c.status === "waiting"; }).length;
   var unreadConvs = scope.filter(function (c) { return c.unread > 0; }).length;
   var unreadMsgs = scope.reduce(function (s, c) { return s + c.unread; }, 0);
-  var human = scope.filter(function (c) { return c.status.indexOf("human") === 0; }).length;
+  var human = isRhCount(scope); function isRhCount(sc){ return state.view==="rh" ? sc.filter(function(c){return c.status==="answered";}).length : sc.filter(function(c){return c.status.indexOf("human")===0;}).length; }
   var isRh = state.view === "rh";
   $("stats").innerHTML =
     '<div class="stat alert"><b>' + waiting + '</b><span>' + (isRh ? "aguardando resposta" : "aguardando humano") + '</span></div>' +
     '<div class="stat unread-stat"><b>' + unreadMsgs + '</b><span>não lidas · ' + unreadConvs + ' conversas</span></div>' +
-    '<div class="stat"><b>' + human + '</b><span>' + (isRh ? "com responsável" : "com humano agora") + '</span></div>';
+    '<div class="stat"><b>' + human + '</b><span>' + (isRh ? "respondidas" : "com humano agora") + '</span></div>';
 }
 
 function renderFilters() {
   var isRh = state.view === "rh";
   $("filters").innerHTML = FILTERS.filter(function (f) {
-    return !(isRh && (f.key === "bot" || f.key === "unanswered")); /* RH: sem resposta já é aguardando resposta */
+    return !(isRh && (f.key === "bot" || f.key === "unanswered" || f.key === "mine" || f.key === "closed")); /* RH: sem resposta já é aguardando resposta */
   }).map(function (f) {
     var label = isRh && f.key === "waiting" ? "Aguardando resposta" : f.label;
     var n = scopedConversations().filter(function (c) { return matchesFilter(c, f.key); }).length;
@@ -1333,9 +1334,7 @@ function statusLabel(c) {
   /* RH já é atendimento humano: nada de "aguardando humano" aqui. */
   if (c.canal === "rh") {
     if (c.status === "waiting") return "Aguardando resposta";
-    if (c.status === "human-me") return "Você assumiu";
-    if (c.status === "human-other") return c.owner && c.owner !== "RH" ? "Com " + c.owner.split(" ")[0] : "Com responsável";
-    if (c.status === "closed") return "Encerrada";
+    if (c.status === "answered") return "Respondida";
     return "Número do RH";
   }
   return c.status === "human-other" ? "Com " + c.owner.split(" ")[0] : STATUS[c.status].label;
@@ -1423,12 +1422,12 @@ function renderChatHead() {
   var c = selected();
   var unread = c.unread > 0;
   var mainAction = "";
-  if (c.status === "waiting" || c.status === "unanswered" || c.status === "bot" || (c.canal === "rh" && c.status === "human-other")) {
+  if (c.canal !== "rh" && (c.status === "waiting" || c.status === "unanswered" || c.status === "bot")) {
     mainAction = '<button type="button" class="btn take" id="takeBtn">' + icon("hand") +
       '<span class="btn-label">Assumir conversa</span></button>';
-  } else if (c.status === "human-me") {
+  } else if (c.canal !== "rh" && c.status === "human-me") {
     mainAction = '<button type="button" class="btn release" id="releaseBtn">' + icon("bot") +
-      '<span class="btn-label">' + (c.canal === "rh" ? "Encerrar atendimento" : "Encerrar e devolver à ELMA") + "</span></button>";
+      '<span class="btn-label">' + "Encerrar e devolver à ELMA" + "</span></button>";
   }
   $("chatHead").innerHTML =
     '<button type="button" class="icon-btn back-btn" id="backBtn" aria-label="Voltar para a lista">' + icon("back", 20) + "</button>" +
@@ -1454,10 +1453,7 @@ function renderStrip() {
   var c = selected();
   var html = "";
   if (c.canal === "rh") {
-    html = icon("phone") + "<span>Conversa do <b>número do RH</b> com o colaborador." +
-      (c.status === "human-me" ? " Você assumiu — responda pelo painel, sai pelo número do RH assinado." :
-       c.status === "human-other" && c.owner && c.owner !== "RH" ? " " + esc(c.owner) + " assumiu esta conversa." :
-       " Assuma para responder pelo painel.") + "</span>";
+    html = icon("phone") + "<span>Conversa do <b>número do RH</b> — responda direto, sai assinado.</span>";
     var stripRh = $("controlStrip");
     stripRh.className = "control-strip human";
     stripRh.innerHTML = html;
@@ -1553,14 +1549,7 @@ var QUICK = [
 function renderComposer() {
   var c = selected();
   var zone = $("composerZone");
-  if (c.canal === "rh" && c.status !== "human-me") {
-    zone.innerHTML = '<div class="locked-box">' + icon("phone", 22) +
-      "<p><b>Número do RH.</b> Assuma para responder assinado.</p>" +
-      '<button type="button" class="btn take" id="takeBtn2">' + icon("hand") + "Assumir e responder</button></div>";
-    $("takeBtn2").addEventListener("click", takeOver);
-    return;
-  }
-  if (c.status === "human-me") {
+  if (c.canal === "rh" || c.status === "human-me") {
     zone.innerHTML =
       '<div class="quick">' + QUICK.map(function (q, i) {
         return '<button type="button" data-quick="' + i + '">' + esc(q.length > 42 ? q.slice(0, 42) + "…" : q) + "</button>";
@@ -1628,7 +1617,7 @@ function renderDetails() {
       "<dt>Setor</dt><dd>" + esc(c.sector) + "</dd>" +
       "<dt>Prioridade</dt><dd>" + esc(c.priority) + "</dd>" +
       "<dt>Status</dt><dd>" + esc(statusLabel(c)) + "</dd>" +
-      "<dt>Responsável</dt><dd>" + esc(c.owner) + "</dd>" +
+      (c.canal === "rh" ? "" : "<dt>Responsável</dt><dd>" + esc(c.owner) + "</dd>") +
       "<dt>Não lidas</dt><dd>" + (unread ? c.unread + " mensagem(ns)" : "nenhuma") + "</dd>" +
       "<dt>Telefone</dt><dd>" + esc(c.phone) + "</dd>" +
       "<dt>Origem</dt><dd>" + (c.canal === "rh" ? "Número do RH (colaboradores)" : "Triagem da ELMA → fila de " + esc(c.sector)) + "</dd>" +
@@ -1637,23 +1626,23 @@ function renderDetails() {
     "<h3>Ações</h3>" +
     '<button type="button" class="btn" id="detailToggleRead">' + icon(unread ? "mailOpen" : "mail") +
       (unread ? "Marcar como lida" : "Marcar como não lida") + "</button>" +
-    '<div class="transfer-row"><select id="transferSector" aria-label="Transferir para o setor">' +
+    (c.canal === "rh" ? "" : '<div class="transfer-row"><select id="transferSector" aria-label="Transferir para o setor">' +
       SECTORS.filter(function(sec){ return sec !== c.sector; }).map(function(sec){
         return '<option value="' + esc(sec) + '">Transferir p/ ' + esc(sec) + "</option>";
-      }).join("") + '</select><button type="button" class="btn" id="transferBtn">Transferir</button></div>' +
-    (c.status !== "human-me"
+      }).join("") + '</select><button type="button" class="btn" id="transferBtn">Transferir</button></div>') +
+    (c.canal !== "rh" && c.status !== "human-me"
       ? '<button type="button" class="btn take" id="detailTake">' + icon("hand") + "Assumir conversa</button>" : "") +
-    (c.status === "human-me"
-      ? '<button type="button" class="btn release" id="detailRelease">' + icon("bot") + (c.canal === "rh" ? "Encerrar atendimento" : "Encerrar e devolver à ELMA") + "</button>" : "") +
+    (c.canal !== "rh" && c.status === "human-me"
+      ? '<button type="button" class="btn release" id="detailRelease">' + icon("bot") + "Encerrar e devolver à ELMA" + "</button>" : "") +
     "<h3>Histórico do chamado</h3>" +
     '<ul class="timeline">' + c.events.map(function (e) {
       return '<li class="' + e.kind + '"><span class="tdot"></span><span>' + esc(e.text) +
         "<time>" + esc(e.time) + "</time></span></li>";
     }).join("") + "</ul>" +
-    '<p class="note">A ELMA tria e redireciona para a fila do setor neste painel; o responsável assume (a ELMA pausa só nesta conversa) e responde pelo <b>próprio número da ELMA</b> via API/WAHA, assinado com nome e sobrenome — nunca por outro número. No canal RH, responde pelo número do RH. Encerrar devolve ao bot; transferir muda a fila mantendo o histórico.</p>';
+    '<p class="note">A ELMA tria e redireciona para a fila do setor neste painel; o responsável assume (a ELMA pausa só nesta conversa) e responde pelo <b>próprio número da ELMA</b> via API/WAHA, assinado com nome e sobrenome — nunca por outro número. No canal RH não há assumir: responde direto pelo número do RH, assinado. Na ELMA, encerrar devolve ao bot; transferir muda a fila mantendo o histórico.</p>';
 
   $("detailToggleRead").addEventListener("click", function () { toggleRead(c, true); });
-  $("transferBtn").addEventListener("click", function () {
+  var tb=$("transferBtn"); if(tb) tb.addEventListener("click", function () {
     var to = $("transferSector").value;
     var from = c.sector;
     c.sector = to;
@@ -2488,7 +2477,7 @@ fillSignupSectors();
 renderAll(false);
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/js/painel-elma-data.js?v=20261231z"></script>
+<script src="assets/js/painel-elma-data.js?v=20261231aa"></script>
 <script>
 if ("serviceWorker" in navigator) {
   /* Atualização forçada: nunca ficar preso numa versão antiga em cache.

@@ -166,7 +166,9 @@
         phone: c.telefone, color: CORES[i % CORES.length], ticket: "",
         sector: c.setor || "Triagem", subject: c.assunto || "",
         priority: "Normal",
-        status: c.assumido_email
+        status: c.canal === "rh"
+          ? (c.status === "waiting" ? "waiting" : "answered")
+          : c.assumido_email
           ? (c.assumido_email.toLowerCase() === meuEmail ? "human-me" : "human-other")
           : c.status,
         owner: c.assumido_por || c.responsavel,

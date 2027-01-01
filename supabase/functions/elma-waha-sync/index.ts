@@ -408,6 +408,7 @@ async function acaoPainel(
       ator_nome: nome, ator_email: email, detalhe,
     });
 
+  if (body.action === "take" && canalNome === "rh") return json({ ok: true, canal: canalNome });
   if (body.action === "take") {
     if (chamado.assumido_email && chamado.assumido_email.toLowerCase() !== email) {
       return json({ error: `${chamado.assumido_por ?? "Outra pessoa"} já assumiu esta conversa` }, 409);
@@ -428,7 +429,7 @@ async function acaoPainel(
     return json({ ok: true, assumido_por: nome, canal: canalNome });
   }
 
-  const souDono = chamado.assumido_email?.toLowerCase() === email;
+  const souDono = canalNome === "rh" || chamado.assumido_email?.toLowerCase() === email;
   if (!souDono && perfil.papel !== "Administrador") {
     return json({ error: "assuma a conversa antes de responder" }, 409);
   }
@@ -447,6 +448,7 @@ async function acaoPainel(
     return Array.isArray(lista) && lista.map(canonico).includes(canonico(telefone));
   };
 
+  if (body.action === "release" && canalNome === "rh") return json({ ok: true, canal: canalNome });
   if (body.action === "release") {
     let avisoEnviado = false;
     if (canalNome === "elma" && body.enviar_aviso !== false && envioLiberado()) {
