@@ -3021,23 +3021,16 @@ fillSignupSectors();
 renderAll(false);
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/js/painel-elma-data.js?v=20261231af"></script>
+<script src="assets/js/painel-elma-data.js?v=20261231ag"></script>
 <script>
 if ("serviceWorker" in navigator) {
   /* Atualização forçada: nunca ficar preso numa versão antiga em cache.
      Se um service worker novo assumir, recarrega uma vez para usar a
      versão nova (trava em sessionStorage evita laço de recarregamento). */
-  var tinhaControlador = !!navigator.serviceWorker.controller;
-  navigator.serviceWorker.addEventListener("controllerchange", function () {
-    if (!tinhaControlador) return;
-    try {
-      if (sessionStorage.getItem("painel_sw_recarregou")) return;
-      sessionStorage.setItem("painel_sw_recarregou", "1");
-    } catch (e) {}
-    window.location.reload();
-  });
+  /* Service worker novo NÃO recarrega a página com o app aberto
+     (isso voltava pra tela de carregamento e pra lista). A versão
+     nova entra na próxima abertura do aplicativo. */
   window.addEventListener("load", function () {
-    setTimeout(function(){var o=document.getElementById("loadingOverlay");if(o&&document.getElementById("loginScreen").classList.contains("open"))o.hidden=true;},4000);
     navigator.serviceWorker.register("sw.js", { updateViaCache: "none" })
       .then(function (reg) { return reg.update(); })
       .catch(function () {});

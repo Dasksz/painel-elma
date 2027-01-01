@@ -19,6 +19,10 @@
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
   });
   var carregado = false, salvando = null, progressoAtual = 0, progressoTimer = null, meuEmail = "";
+  /* Splash só na abertura: depois que sai uma vez, nunca volta nesta
+     sessão — sincronizações seguintes são silenciosas, em segundo plano. */
+  var splashEncerrada = false;
+  function encerrarSplash(){ splashEncerrada = true; clearInterval(progressoTimer); var ov=document.getElementById("loadingOverlay"); if(ov) ov.hidden=true; progressoAtual=0; }
   var urlRecuperacaoCapturada = "";
   try { urlRecuperacaoCapturada = sessionStorage.getItem("painel_recovery_url") || ""; } catch (e) {}
   var ehRetornoRecuperacao = /type=recovery/.test(window.location.hash || "") ||
@@ -27,6 +31,7 @@
     !!urlRecuperacaoCapturada;
   /* Porcentagem por etapas reais: sessão → fila salva → sincronização WAHA → conversas. */
   function setProgresso(alvo, rotulo) {
+    if (splashEncerrada) return;
     var bar = document.getElementById("loadingBar"), pct = document.getElementById("loadingPct"),
         lab = document.getElementById("loadingLabel"), wrap = document.getElementById("loadingBarWrap"),
         ov = document.getElementById("loadingOverlay");
@@ -48,6 +53,7 @@
     })]);
   }
   function mostrarErroCarregamento(msg) {
+    if (splashEncerrada) { toast(msg); return; }
     clearInterval(progressoTimer);
     var ov = document.getElementById("loadingOverlay"); if (ov) ov.hidden = false;
     var box = document.getElementById("loadingError"), txt = document.getElementById("loadingErrorText");
@@ -59,10 +65,7 @@
   }
   function concluirProgresso() {
     setProgresso(100, "Conversas carregadas");
-    setTimeout(function () {
-      var ov = document.getElementById("loadingOverlay"); if (ov) ov.hidden = true;
-      progressoAtual = 0;
-    }, 450);
+    setTimeout(encerrarSplash, 450);
   }
 
   function dataLista(iso) {
@@ -743,7 +746,7 @@
   document.getElementById("loadingRetry").addEventListener("click", function () { sincronizar(); });
   document.getElementById("loadingContinue").addEventListener("click", function () {
     esconderErroCarregamento();
-    var ov = document.getElementById("loadingOverlay"); if (ov) ov.hidden = true;
+    encerrarSplash();
   });
 
   /* Login real (mesmo e-mail/senha já cadastrados no Evolution). */
@@ -757,7 +760,7 @@
     return !!data;
   }
   async function barrarSemAcesso() {
-    var ov = document.getElementById("loadingOverlay"); if (ov) ov.hidden = true;
+    encerrarSplash();
     progressoAtual = 0;
     await client.auth.signOut().catch(function () {});
     meuEmail = "";
@@ -789,7 +792,7 @@
     catch (e) { error = e; }
     if (btn) { btn.disabled = false; btn.textContent = "Entrar no painel"; }
     if (error || !resultado || !resultado.data || !resultado.data.session) {
-      var ov = document.getElementById("loadingOverlay"); if (ov) ov.hidden = true;
+      encerrarSplash();
       progressoAtual = 0;
       var msg = (error && /invalid login credentials/i.test(error.message || ""))
         ? "Login ou senha não conferem. Confira e tente de novo."
@@ -1189,7 +1192,7 @@
     return comTimeout(client.auth.getSession(), 8000, "sessao");
   }).then(async function (r) {
     if (!r) return;
-    if (!r.data.session) { var ov2 = document.getElementById("loadingOverlay"); if (ov2) ov2.hidden = true; return; }
+    if (!r.data.session) { encerrarSplash(); return; }
     meuEmail = (r.data.session.user.email || "").toLowerCase();
     if (!(await temAcessoPainel(meuEmail))) { await barrarSemAcesso(); return; }
     document.getElementById("loginScreen").classList.remove("open");
@@ -1199,7 +1202,7 @@
     mostrarErroCarregamento("Não consegui verificar sua sessão. Confira a internet e tente de novo, ou continue para a tela de login.");
     document.getElementById("loadingContinue").onclick = function () {
       esconderErroCarregamento();
-      var ov = document.getElementById("loadingOverlay"); if (ov) ov.hidden = true;
+      encerrarSplash();
       document.getElementById("loginScreen").classList.add("open");
     };
   });
@@ -1304,7 +1307,7 @@
     var tipo = hash.get("type") || query.get("type");
     var erro = hash.get("error_description") || query.get("error_description");
     if (erro) {
-      var ov = document.getElementById("loadingOverlay"); if (ov) ov.hidden = true;
+      encerrarSplash();
       document.getElementById("loginScreen").classList.add("open");
       showLoginView("main"); showLoginTab(false);
       erroLogin("loginError", "O link de redefinição expirou ou já foi usado. Toque em “Esqueci minha senha” para pedir outro.");
@@ -1324,14 +1327,14 @@
         }), 20000, "recuperacao");
       }
       if (r.error || !r.data.session) throw (r.error || new Error("sem sessão de recuperação"));
-      var ov2 = document.getElementById("loadingOverlay"); if (ov2) ov2.hidden = true;
+      encerrarSplash();
       history.replaceState(null, "", window.location.pathname);
       document.getElementById("loginScreen").classList.add("open");
       showLoginView("reset");
       setTimeout(function () { document.getElementById("resetPassword").focus(); }, 50);
     } catch (err) {
       recuperacaoAtiva = false;
-      var ov3 = document.getElementById("loadingOverlay"); if (ov3) ov3.hidden = true;
+      encerrarSplash();
       document.getElementById("loginScreen").classList.add("open");
       showLoginView("main"); showLoginTab(false);
       erroLogin("loginError", "O link de redefinição expirou ou já foi usado. Toque em “Esqueci minha senha” para pedir outro.");

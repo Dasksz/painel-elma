@@ -1,6 +1,6 @@
-const CACHE = "painel-elma-v61";
+const CACHE = "painel-elma-v62";
 const CORE = ["./", "./index.html", "./manifest.webmanifest",
-  "./assets/js/painel-elma-data.js?v=20261231af",
+  "./assets/js/painel-elma-data.js?v=20261231ag",
   "./assets/icons/icon.svg"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE)
@@ -44,7 +44,8 @@ self.addEventListener("notificationclick", (e) => {
     for (const c of lista) {
       if ("focus" in c) {
         await c.focus();
-        if ("navigate" in c) { try { await c.navigate(destino); return; } catch (err) {} }
+        /* Sem navigate: recarregar voltava pra tela de carregamento.
+           O painel aberto abre a conversa pela mensagem. */
         c.postMessage({ tipo: "abrir-conversa", url: destino });
         return;
       }
