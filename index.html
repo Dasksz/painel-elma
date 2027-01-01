@@ -1160,6 +1160,7 @@ var STATUS = {
 };
 
 var conversations = [];
+var recuperacaoClientes = [];
 
 var SECTORS = ["RH", "Comercial", "Logística", "Financeiro"];
 var SECTOR_COLORS = { "RH": "#159947", "Comercial": "#175cd3", "Logística": "#d97706", "Financeiro": "#7c3aed" };
@@ -1206,7 +1207,12 @@ var FILTERS = [
   { key: "mine",    label: "Comigo" },
   { key: "bot",     label: "Com a ELMA" },
   { key: "closed",  label: "Encerradas" },
-  { key: "archived", label: "Arquivadas" }
+  { key: "archived", label: "Arquivadas" },
+  { key: "recuperacao", label: "Recuperação" },
+  { key: "rec-aberta", label: "Rec. aberta" },
+  { key: "rec-resposta", label: "Rec. com resposta" },
+  { key: "rec-pendente", label: "Rec. pendente" },
+  { key: "rec-finalizada", label: "Rec. finalizada" }
 ];
 
 var state = { selectedId: "rh1", filter: "all", query: "", view: "elma", sector: "all" };
@@ -1285,6 +1291,12 @@ function matchesFilter(c, key) {
   if (key === "mine") return c.status === "human-me";
   if (key === "bot") return c.status === "bot";
   if (key === "closed") return c.status === "closed";
+  if (key.indexOf("rec") === 0) {
+    if (!c.recuperacao) return false;
+    if (key === "recuperacao") return true;
+    if (key === "rec-resposta") return !!c.recuperacao.respondida_em;
+    return c.recuperacao.categoria === key.slice(4);
+  }
   return true;
 }
 function visibleConversations() {
@@ -1315,10 +1327,16 @@ function renderStats() {
 function renderFilters() {
   var isRh = state.view === "rh";
   $("filters").innerHTML = FILTERS.filter(function (f) {
-    return !(isRh && (f.key === "bot" || f.key === "unanswered" || f.key === "mine" || f.key === "closed")); /* RH: sem resposta já é aguardando resposta */
+    return !(isRh && (f.key === "bot" || f.key === "unanswered" || f.key === "mine" || f.key === "closed" || f.key.indexOf("rec") === 0)); /* RH: sem resposta já é aguardando resposta */
   }).map(function (f) {
     var label = isRh && f.key === "waiting" ? "Aguardando resposta" : f.label;
-    var n = scopedConversations().filter(function (c) { return matchesFilter(c, f.key); }).length;
+    var n = f.key.indexOf("rec") === 0
+      ? (window.recuperacaoClientes || []).filter(function (r) {
+          return f.key === "recuperacao" ? true
+            : f.key === "rec-resposta" ? !!r.respondida_em
+            : r.categoria === f.key.slice(4);
+        }).length
+      : scopedConversations().filter(function (c) { return matchesFilter(c, f.key); }).length;
     var hot = f.key === "unread" && n > 0 ? " hot" : "";
     return '<button type="button" class="filter" data-filter="' + f.key + '" aria-pressed="' + (state.filter === f.key) + '">' +
       esc(label) + '<span class="n' + hot + '">' + n + "</span></button>";
@@ -1349,6 +1367,7 @@ function renderList() {
   if (!list.length) {
     $("convList").innerHTML = '<div class="empty-list"><b>Nenhuma conversa aqui</b>' +
       (state.filter === "archived" ? "Nenhuma conversa arquivada. Pressione e segure uma conversa para arquivar." : state.filter === "unread" ? "Tudo lido por aqui. Quando chegar mensagem nova, ela aparece nesta lista."
+                                  : state.filter.indexOf("rec") === 0 ? "Nenhuma conversa de recuperação carregada neste filtro. A última abordagem enviada foi em 04/12/2026 — sem novas abordagens desde então."
                                   : "Ajuste o filtro ou a busca para ver outras conversas.") + "</div>";
     return;
   }
@@ -1364,7 +1383,7 @@ function renderList() {
         '<span class="conv-time">' + esc(c.time) + "</span></div>" +
         '<div class="conv-biz">' + esc(c.business) + "</div>" +
         '<div class="conv-preview">' + esc(c.preview) + "</div>" +
-        '<div class="conv-meta">' + sectorPill(c) + statusPill(c) + '<span class="tag">' + esc(c.subject) + "</span></div>" +
+        '<div class="conv-meta">' + sectorPill(c) + statusPill(c) + (c.recuperacao ? '<span class="pill">Recuperação · ' + esc(c.recuperacao.respondida_em ? 'com resposta' : c.recuperacao.categoria) + '</span>' : '') + '<span class="tag">' + esc(c.subject) + "</span></div>" +
       "</div>" +
       '<div class="conv-side">' +
         (unread ? '<span class="unread-badge" aria-hidden="true">' + c.unread + "</span>" : "") +
@@ -1805,7 +1824,14 @@ function renderAdmin(){
       var s=stats(l);
       return "<tr><td><b>"+esc(sec)+"</b></td><td>"+s.total+"</td><td>"+s.sem+"</td><td>"+fmtDur(s.mediana)+"</td></tr>";
     }).join("");
-    body='<div class="dash-grid">'+card("Clientes · ELMA",cli)+card("Colaboradores · RH",col)+"</div>"+
+    var recs = window.recuperacaoClientes || [];
+    var recUltima = recs.reduce(function(mx,r){ return r.enviada_em && r.enviada_em > mx ? r.enviada_em : mx; }, "");
+    var recCard = '<div class="dash-card"><h3>Recuperação de clientes</h3>' +
+      '<div class="dash-num">' + recs.filter(function(r){return r.categoria==="aberta";}).length + '<small> em aberto</small></div>' +
+      '<p>Com resposta: <b>' + recs.filter(function(r){return !!r.respondida_em;}).length + '</b> · Pendentes: <b>' + recs.filter(function(r){return r.categoria==="pendente";}).length + '</b> · Finalizadas: <b>' + recs.filter(function(r){return r.categoria==="finalizada";}).length + '</b></p>' +
+      '<p>Última abordagem enviada: <b>' + (recUltima ? new Date(recUltima).toLocaleDateString("pt-BR") : "—") + '</b></p>' +
+      '<p>' + recs.length + ' tentativas registradas (sem testes)</p></div>';
+    body='<div class="dash-grid">'+card("Clientes · ELMA",cli)+card("Colaboradores · RH",col)+recCard+"</div>"+
       "<h3>Clientes por setor</h3>"+
       '<table class="admin-table"><thead><tr><th>Setor</th><th>Conversas</th><th>Sem atendimento</th><th>Resposta</th></tr></thead><tbody>'+setores+"</tbody></table>"+
       '<p class="note">Resumo das conversas carregadas no painel. Sem atendimento = aguardando humano, sem resposta ou última mensagem do cliente/colaborador.</p>';
@@ -2551,7 +2577,7 @@ fillSignupSectors();
 renderAll(false);
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/js/painel-elma-data.js?v=20261231ac"></script>
+<script src="assets/js/painel-elma-data.js?v=20261231ad"></script>
 <script>
 if ("serviceWorker" in navigator) {
   /* Atualização forçada: nunca ficar preso numa versão antiga em cache.

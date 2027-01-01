@@ -112,7 +112,7 @@
     /* Leve (ciclo rápido): só chamados + mensagens recentes.
        Completo (abertura): configurações, usuários e cadastros também. */
     var vazio = Promise.resolve({ data: null });
-    var [setores, usuarios, cadastros, respostas, config, regras, chamados, mensagens, leituras] =
+    var [setores, usuarios, cadastros, respostas, config, regras, chamados, mensagens, leituras, recuperacao] =
       await comTimeout(Promise.all([
         leve ? vazio : client.from("elma_setores").select("*").eq("ativo", true).order("ordem"),
         leve ? vazio : client.from("elma_usuarios").select("*").order("primeiro_nome"),
@@ -123,6 +123,7 @@
         client.from("elma_chamados").select("*").order("ultima_em", { ascending: false }).limit(120),
         client.from("elma_mensagens").select("*").order("enviada_em", { ascending: false }).limit(leve ? 800 : 2000),
         client.from("elma_leituras").select("*").eq("email", meuEmail),
+        leve ? vazio : client.rpc("elma_recuperacao_painel"),
       ]), 12000, "fila");
     if (setores.data && setores.data.length) {
       SECTORS = setores.data.map(function (s) { return s.nome; });
@@ -236,6 +237,19 @@
       if(!rh) return true;
       return !!(c.ultimaEm && rh.ultimaEm && c.ultimaEm > rh.ultimaEm);
     });
+    if (recuperacao && recuperacao.data) window.recuperacaoClientes = recuperacao.data;
+    (function(){
+      var porFone = {};
+      (window.recuperacaoClientes || []).forEach(function(r){
+        var d = String(r.telefone || "").replace(/\D/g, "");
+        if (d && !porFone[d]) porFone[d] = r;
+      });
+      conversations.forEach(function(c){
+        if (c.canal === "rh") return;
+        var d = String(c.phone || "").replace(/\D/g, "");
+        c.recuperacao = porFone[d] || porFone["55" + d] || null;
+      });
+    })();
     aplicarAbaInicial();
     var visIni = scopedConversations();
     if (visIni.length && !visIni.some(function(c){return c.id===state.selectedId;})) state.selectedId = visIni[0].id;
