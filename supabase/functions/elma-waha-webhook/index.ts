@@ -44,16 +44,17 @@ Deno.serve(async (req) => {
   );
 
   // Espelhamento RH->ELMA: mesmo ID já gravado no canal RH não entra
-  // de novo como triagem ELMA.
-  if (canal === "elma") {
-    const { data: dup } = await supabase.from("elma_mensagens")
-      .select("id").eq("canal", "rh").eq("id", msgId).maybeSingle();
-    if (dup) return json({ ok: true, espelhada: true, ms: Date.now() - t0 });
-  }
-
-  const { data: atual } = await supabase.from("elma_chamados")
-    .select("nome,setor,status,assumido_por,assumido_email,nao_lidas,ultima_em")
-    .eq("canal", canal).eq("chat_id", chatId).maybeSingle();
+  // de novo como triagem ELMA. Consultas em paralelo (latência).
+  const [dupRes, atualRes] = await Promise.all([
+    canal === "elma"
+      ? supabase.from("elma_mensagens").select("id").eq("canal", "rh").eq("id", msgId).maybeSingle()
+      : Promise.resolve({ data: null }),
+    supabase.from("elma_chamados")
+      .select("nome,setor,status,assumido_por,assumido_email,nao_lidas,ultima_em")
+      .eq("canal", canal).eq("chat_id", chatId).maybeSingle(),
+  ]);
+  if (dupRes.data) return json({ ok: true, espelhada: true, ms: Date.now() - t0 });
+  const atual = atualRes.data;
   // Mensagem antiga/repetida (retry do WAHA) não regride a fila.
   if (atual?.ultima_em && new Date(atual.ultima_em).getTime() > new Date(enviadaEm).getTime()) {
     return json({ ok: true, antiga: true, ms: Date.now() - t0 });
