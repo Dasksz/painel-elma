@@ -933,6 +933,12 @@ body.single-tab .bottom-nav,body.single-tab .view-switch{display:none!important}
   .bottom-nav button[aria-pressed="true"]{background:var(--green-soft);color:var(--ink)}
   .bottom-nav .bn-badge{position:absolute;top:3px;right:calc(50% - 20px);background:var(--amber);color:#1a1205;
     border-radius:999px;font-size:10px;font-weight:800;padding:0 6px;line-height:16px}
+  /* Folga no fim da lista: navegação inferior + área segura + respiro
+     de uma conversa, para a última linha rolar para cima dos botões
+     RH/ELMA e ficar clicável (vale para RH e ELMA, lista única). */
+  .conv-list{padding-bottom:calc(156px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    scroll-padding-bottom:calc(156px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+  body.single-tab .conv-list{padding-bottom:12px;scroll-padding-bottom:12px}
   /* Conversa aberta: sem navegação RH/ELMA embaixo e sem o respiro
      reservado para ela; o composer encosta no fim da tela. */
   body.chat-open,body:has(.app.chat-open){padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))}
