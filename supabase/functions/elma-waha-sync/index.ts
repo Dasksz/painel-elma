@@ -36,6 +36,17 @@ function ehEncerramento(texto: string): boolean {
   return palavras.some((w) => ["entendi","compreendi","obrigado","obrigada","obg","valeu","ok","certo","certinho","perfeito","combinado","beleza","otimo","show","amem","gratidao","agradeco","igualmente","bem"].includes(w));
 }
 
+
+function rotuloMidia(mimetype: string): string {
+  const t = String(mimetype ?? "").split(";")[0].trim().toLowerCase();
+  if (t.startsWith("audio/")) return "[áudio]";
+  if (t === "image/webp") return "[figurinha]";
+  if (t.startsWith("image/")) return "[foto]";
+  if (t.startsWith("video/")) return "[vídeo]";
+  if (t === "application/pdf") return "[documento PDF]";
+  return t ? "[documento]" : "[mídia]";
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   const supabase = createClient(
@@ -281,7 +292,7 @@ async function sincronizarCanal(
       status: assumido ? "human" : ((atual?.reaberta_ate && last.timestamp && new Date(atual.reaberta_ate).getTime() >= last.timestamp * 1000) ? (canal.nome === "rh" || transferido ? "waiting" : "unanswered") : ((atual?.resolvida_ate && last.timestamp && new Date(atual.resolvida_ate).getTime() >= last.timestamp * 1000) ? "closed" : (aguardando ? "waiting" : (canal.nome === "rh" ? "human-other" : (semResposta ? "unanswered" : "bot"))))),
       responsavel: assumido ? (assumido.assumido_por ?? "Humano") : (aguardando ? "—" : canal.rotulo),
       ultima_mensagem: (last.fromMe ? `${canal.rotulo}: ` : "") +
-        (last.body ?? (last.hasMedia ? "[mídia]" : "")),
+        (last.body ?? (last.hasMedia ? rotuloMidia(last.media?.mimetype ?? "") : "")),
       ultima_em: last.timestamp ? new Date(last.timestamp * 1000).toISOString() : null,
       sincronizado_em: new Date().toISOString(),
     };

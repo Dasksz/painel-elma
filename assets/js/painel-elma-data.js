@@ -4,6 +4,15 @@
    a leitura das conversas é feita pela Edge Function elma-waha-sync.
    Etapa 3: envio pela Edge Function, com trava de teste no servidor. */
 (function () {
+  function rotuloMidia(tipo) {
+    var t = String(tipo || "").split(";")[0].trim().toLowerCase();
+    if (t.indexOf("audio/") === 0) return "[áudio]";
+    if (t === "image/webp") return "[figurinha]";
+    if (t.indexOf("image/") === 0) return "[foto]";
+    if (t.indexOf("video/") === 0) return "[vídeo]";
+    if (t === "application/pdf") return "[documento PDF]";
+    return t ? "[documento]" : "[mídia]";
+  }
   var SUPABASE_URL = "https://vawrdqreibhlfsfvxbpv.supabase.co";
   var SUPABASE_KEY = "sb_publishable_FS_qFjQHNy87SXjpyZZy2g_ICWQiVes";
   var client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
@@ -188,7 +197,14 @@
           : c.status,
         owner: c.assumido_por || c.responsavel,
         unread: c.nao_lidas || 0, ultimaEm: c.ultima_em || "", resolvidaAte: c.resolvida_ate || "", reabertaAte: c.reaberta_ate || "", time: dataLista(c.ultima_em),
-        preview: String(c.ultima_mensagem||"").replace(/[*_~]/g,""), messages: porChat[(c.canal || "elma") + "|" + c.chat_id] || [],
+        preview: (function () {
+          var pv = String(c.ultima_mensagem||"").replace(/[*_~]/g,"");
+          var msgs = porChat[(c.canal || "elma") + "|" + c.chat_id] || [];
+          var ult = msgs[msgs.length - 1];
+          if (ult && ult.mediaTipo && /\[mídia\]\s*$/.test(pv)) pv = pv.replace(/\[mídia\]\s*$/, rotuloMidia(ult.mediaTipo));
+          else if (!pv && ult && ult.mediaTipo) pv = rotuloMidia(ult.mediaTipo);
+          return pv;
+        })(), messages: porChat[(c.canal || "elma") + "|" + c.chat_id] || [],
         events: [{ text: c.canal === "rh" ? "Conversa do número do RH" : (c.status === "waiting" ? "Aguardando humano" : c.status === "unanswered" ? "Sem resposta" : "Com a ELMA"),
                    time: hora(c.ultima_em), kind: c.status === "waiting" ? "hot" : "" }] };
     });
@@ -542,7 +558,7 @@
           : String(c.name||"").trim().split(/\s+/)[0].toLowerCase().replace(/^./,function(ch){return ch.toUpperCase();});
         var tituloNotif="Nova mensagem - "+nomeCurto;
         if(virouAguardando) avisar(tituloNotif, (c.preview||"Nova triagem na fila")+" ("+(c.canal==="rh"?"número do RH":c.sector)+") · "+(ultimaCliente.time||""), "aguardando-"+c.id);
-        else avisar(tituloNotif, (ultimaCliente.text||"[mídia]")+" · "+(ultimaCliente.time||""), "msg-"+c.id);
+        else avisar(tituloNotif, (ultimaCliente.text||rotuloMidia(ultimaCliente.mediaTipo))+" · "+(ultimaCliente.time||""), "msg-"+c.id);
       }
     });
     notifBase=atual;

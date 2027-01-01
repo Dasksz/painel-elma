@@ -1655,8 +1655,21 @@ function dayLabel(iso) {
   if (dia(d) === dia(ontem)) return "Ontem";
   return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
 }
+function rotuloMidia(tipo, arquivo) {
+  var t = String(tipo || "").split(";")[0].trim().toLowerCase();
+  if (t.indexOf("audio/") === 0) return "[áudio]";
+  if (t === "image/webp") return "[figurinha]";
+  if (t.indexOf("image/") === 0) return "[foto]";
+  if (t.indexOf("video/") === 0) return "[vídeo]";
+  if (t) {
+    var ext = t.split("/")[1] || "";
+    if (ext === "pdf") return "[documento PDF]";
+    return "[documento]";
+  }
+  return arquivo ? "[documento]" : "[mídia]";
+}
 function mediaHtml(m) {
-  if (!m.mediaArquivo) return m.mediaTipo ? '<p class="media-loading">[mídia]</p>' : "";
+  if (!m.mediaArquivo) return m.mediaTipo ? '<p class="media-loading">' + esc(rotuloMidia(m.mediaTipo, m.mediaArquivo)) + "</p>" : "";
   return '<div class="media" data-media-canal="' + esc(m.canal || "elma") +
     '" data-media-arquivo="' + esc(m.mediaArquivo) + '" data-media-tipo="' + esc(m.mediaTipo || "") +
     '"><span class="media-loading">Carregando mídia…</span></div>';
@@ -1713,7 +1726,7 @@ function fwdTexto() {
   var linhas = Object.keys(fwdSelected).map(Number).sort(function (a, b) { return a - b; }).map(function (i) {
     var m = msgs[i]; if (!m) return "";
     var quem = m.from === "client" ? c.name : (m.author || (m.from === "elma" ? "ELMA" : c.canal === "rh" ? "RH" : "PRIME"));
-    var txt = m.text || (m.mediaTipo ? "[mídia: " + m.mediaTipo + "]" : "[mídia]");
+    var txt = (m.mediaTipo ? rotuloMidia(m.mediaTipo, m.mediaArquivo) + (m.text ? " " + m.text : "") : (m.text || "[mídia]"));
     return "[" + (dayLabel(m.sentAt) || "") + " " + (m.time || "") + "] " + quem + ": " + txt;
   }).filter(Boolean);
   var pergunta = ($("fwdQuestion").value || "").trim();
@@ -2687,9 +2700,8 @@ async function enviarAnexo() {
   var c = selected(), btn = $("attachSend");
   btn.disabled = true; btn.textContent = "Enviando…";
   var caption = $("attachCaption").value.trim();
-  var rotulo = anexoAtual.blob.type.indexOf("audio/") === 0 ? "[áudio]"
-    : anexoAtual.blob.type.indexOf("image/") === 0 ? "[imagem]"
-    : anexoAtual.blob.type.indexOf("video/") === 0 ? "[vídeo]" : "[documento: " + anexoAtual.filename + "]";
+  var rotulo = anexoAtual.blob.type.indexOf("audio/") === 0 || anexoAtual.blob.type.indexOf("image/") === 0 || anexoAtual.blob.type.indexOf("video/") === 0
+    ? rotuloMidia(anexoAtual.blob.type, anexoAtual.filename) : "[documento: " + anexoAtual.filename + "]";
   var msg = { from: "human", author: "Daniel César", text: caption || rotulo, time: nowTime(), sentAt: new Date().toISOString(), envio: "sending", otimista: true };
   c.messages.push(msg); c.preview = caption || rotulo; c.time = nowTime();
   try {

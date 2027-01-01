@@ -19,6 +19,17 @@ function ehEncerramento(texto: string): boolean {
   return palavras.some((w) => ["entendi","compreendi","obrigado","obrigada","obg","valeu","ok","certo","certinho","perfeito","combinado","beleza","otimo","show","amem","gratidao","agradeco","igualmente","bem"].includes(w));
 }
 
+
+function rotuloMidia(mimetype: string): string {
+  const t = String(mimetype ?? "").split(";")[0].trim().toLowerCase();
+  if (t.startsWith("audio/")) return "[áudio]";
+  if (t === "image/webp") return "[figurinha]";
+  if (t.startsWith("image/")) return "[foto]";
+  if (t.startsWith("video/")) return "[vídeo]";
+  if (t === "application/pdf") return "[documento PDF]";
+  return t ? "[documento]" : "[mídia]";
+}
+
 Deno.serve(async (req) => {
   const t0 = Date.now();
   const json = (o: unknown, s = 200) =>
@@ -143,7 +154,7 @@ Deno.serve(async (req) => {
     status: assumido ? "human" : ((atual?.reaberta_ate && new Date(atual.reaberta_ate).getTime() >= new Date(enviadaEm).getTime()) ? (canal === "rh" || transferido ? "waiting" : "unanswered") : ((atual?.resolvida_ate && new Date(atual.resolvida_ate).getTime() >= new Date(enviadaEm).getTime()) ? "closed" : (aguardando ? "waiting" : (canal === "rh" ? "human-other" : (!fromMe && !encerramento ? "unanswered" : "bot"))))),
     responsavel: assumido ? (atual?.assumido_por ?? "Humano") : (aguardando ? "—" : rotulo),
     nao_lidas: fromMe ? 0 : (atual?.nao_lidas ?? 0) + 1,
-    ultima_mensagem: (fromMe ? `${rotulo}: ` : "") + (texto || (p.hasMedia ? "[mídia]" : "")),
+    ultima_mensagem: (fromMe ? `${rotulo}: ` : "") + (texto || (p.hasMedia ? rotuloMidia(p.media?.mimetype ?? "") : "")),
     ultima_em: enviadaEm,
     sincronizado_em: new Date().toISOString(),
   }, { onConflict: "canal,chat_id" });
@@ -173,7 +184,7 @@ Deno.serve(async (req) => {
       push = await enviarPush(supabase, {
         canal, msgId, setor, assumidoEmail: atual?.assumido_email ?? null,
         titulo: `Nova mensagem - ${nomeCurto}`,
-        corpo: ((texto || (p.hasMedia ? "[mídia]" : "")).slice(0, 120) + " · " + horaFmt),
+        corpo: ((texto || (p.hasMedia ? rotuloMidia(p.media?.mimetype ?? "") : "")).slice(0, 120) + " · " + horaFmt),
         url: `./?conv=${encodeURIComponent(canal + "|" + chatId)}`,
         tag: "msg-" + canal + "|" + chatId,
         timestamp: new Date(enviadaEm).getTime(),
