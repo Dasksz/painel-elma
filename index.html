@@ -1512,7 +1512,31 @@ function mediaHtml(m) {
     '" data-media-arquivo="' + esc(m.mediaArquivo) + '" data-media-tipo="' + esc(m.mediaTipo || "") +
     '"><span class="media-loading">Carregando mídia…</span></div>';
 }
+/* Conversa abre na última mensagem, igual WhatsApp: fica "grudada" no fim
+   até o usuário rolar pra cima; mídia que carrega depois não empurra a tela. */
+var mensagensGrudadoFim = true, forcarFimProximaRender = false;
+function rolarMensagensFim() {
+  var box = $("messages");
+  if (box) box.scrollTop = box.scrollHeight;
+}
+function agendarRolarFim() {
+  requestAnimationFrame(rolarMensagensFim);
+  setTimeout(rolarMensagensFim, 60);
+  setTimeout(rolarMensagensFim, 350);
+}
+window.painelMidiaCarregou = function () { if (mensagensGrudadoFim) agendarRolarFim(); };
+(function () {
+  var box = $("messages");
+  if (box) box.addEventListener("scroll", function () {
+    mensagensGrudadoFim = box.scrollHeight - box.scrollTop - box.clientHeight < 160;
+  }, { passive: true });
+})();
 function renderMessages() {
+  var boxAntes = $("messages");
+  var grudado = forcarFimProximaRender || mensagensGrudadoFim ||
+    !boxAntes.innerHTML || boxAntes.scrollHeight - boxAntes.scrollTop - boxAntes.clientHeight < 160;
+  mensagensGrudadoFim = grudado;
+  forcarFimProximaRender = false;
   var c = selected();
   var msgs = c.messages.slice().sort(function (a, b) {
     return String(a.sentAt || "").localeCompare(String(b.sentAt || ""));
@@ -1534,8 +1558,7 @@ function renderMessages() {
     var meta = '<div class="meta">' + esc(m.time) + (m.from === "client" ? "" : ticks(m)) + "</div>";
     return chip + '<div class="msg ' + m.from + '">' + author + body + meta + "</div>";
   }).join("") || '<div class="day-chip">Sem mensagens sincronizadas</div>';
-  var box = $("messages");
-  box.scrollTop = box.scrollHeight;
+  if (grudado) { rolarMensagensFim(); agendarRolarFim(); }
   if (window.carregarMidiasPainel) window.carregarMidiasPainel();
 }
 
@@ -2018,6 +2041,8 @@ function renderAll(keepChat) {
   renderMessages();
   renderComposer();
   renderDetails();
+  /* Composer/detalhes mudam a altura útil depois das mensagens: reafirma o fim. */
+  if (mensagensGrudadoFim) agendarRolarFim();
 }
 
 /* ---------- Histórico (botão voltar do celular) ---------- */
@@ -2135,6 +2160,8 @@ function marcarLidaPersistente(c){
   }catch(e){}
 }
 function openConversation(id) {
+  forcarFimProximaRender = true;
+  mensagensGrudadoFim = true;
   state.selectedId = id;
   var c = conv(id);
   if (c.unread > 0) c.unread = 0; /* abrir marca como lida */

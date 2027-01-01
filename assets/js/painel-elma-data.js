@@ -1012,6 +1012,13 @@
           else if (tipo.startsWith("audio/")) el.innerHTML = '<audio controls src="' + url + '"></audio>';
           else if (tipo.startsWith("video/")) el.innerHTML = '<video controls src="' + url + '"></video>';
           else el.innerHTML = '<a href="' + url + '" target="_blank" rel="noopener">Abrir documento</a>';
+          /* Mídia muda a altura da conversa: se estava no fim, continua no fim. */
+          var midiaEl = el.querySelector("img,video,audio");
+          if (midiaEl) {
+            midiaEl.addEventListener("load", function () { if (window.painelMidiaCarregou) window.painelMidiaCarregou(); });
+            midiaEl.addEventListener("loadedmetadata", function () { if (window.painelMidiaCarregou) window.painelMidiaCarregou(); });
+          }
+          if (window.painelMidiaCarregou) window.painelMidiaCarregou();
         }).catch(function () {
           el.removeAttribute("data-media-ok");
           el.innerHTML = '<span class="media-loading">[mídia não carregou — toque para tentar de novo]</span>';
