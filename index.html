@@ -352,6 +352,15 @@ svg{flex:none}
 .msg .author{font-size:11.5px;font-weight:800;letter-spacing:.02em;margin-bottom:3px;display:flex;gap:6px;align-items:center}
 .msg .meta{display:flex;justify-content:flex-end;gap:4px;align-items:center;
   font-family:"IBM Plex Mono",monospace;font-size:10.5px;color:var(--muted);margin-top:4px}
+.fwd-bar{display:none;align-items:center;gap:8px;padding:8px 12px;background:var(--panel-2);border-top:1px solid var(--line);font-size:13px;font-weight:700}
+.fwd-bar.open{display:flex}.fwd-bar .spacer{flex:1}
+.fwd-bar button{border:0;border-radius:999px;padding:8px 14px;font-weight:800;cursor:pointer}
+.fwd-go{background:#16a34a;color:#fff}.fwd-cancel{background:transparent;color:var(--muted);border:1px solid var(--line)!important}
+body.fwd-selecting .msg{cursor:pointer;opacity:.75}
+body.fwd-selecting .msg.fwd-sel{opacity:1;outline:2px solid #16a34a;outline-offset:1px}
+.fwd-check{display:none;float:right;width:20px;height:20px;border-radius:50%;border:2px solid var(--muted);align-items:center;justify-content:center;font-size:12px;color:#fff;margin-left:8px}
+body.fwd-selecting .fwd-check{display:inline-flex}
+.msg.fwd-sel .fwd-check{background:#16a34a;border-color:#16a34a}
 .msg.client{align-self:flex-start;background:var(--bubble-in);border-top-left-radius:4px}
 .msg.elma{align-self:flex-end;background:var(--bubble-elma);border-top-right-radius:4px}
 .msg.elma .author{color:var(--blue)}
@@ -1010,6 +1019,7 @@ body.single-tab .bottom-nav,body.single-tab .view-switch{display:none!important}
     <header class="chat-head" id="chatHead"></header>
     <div class="control-strip" id="controlStrip"></div>
     <div class="messages" id="messages" aria-live="polite"></div>
+    <div class="fwd-bar" id="fwdBar"><span id="fwdCount">0 selecionadas</span><span class="spacer"></span><button type="button" class="fwd-cancel" id="fwdCancel">Cancelar</button><button type="button" class="fwd-go" id="fwdGo">Encaminhar pra Colin</button></div>
     <div class="composer-zone" id="composerZone"></div>
   </main>
 
@@ -1211,6 +1221,31 @@ body.single-tab .bottom-nav,body.single-tab .view-switch{display:none!important}
   </div>
 </div>
 <div class="ctx-backdrop" id="ctxBackdrop"></div>
+<div class="overlay" id="fwdOverlay" role="dialog" aria-modal="true" aria-labelledby="fwdTitle" style="z-index:98">
+  <div class="modal">
+    <h2 id="fwdTitle">Encaminhar pra Colin</h2>
+    <p>Confira as mensagens e escreva sua pergunta. Compartilhe pro Muse ou copie e cole no chat principal.</p>
+    <textarea id="fwdQuestion" rows="3" placeholder="Sua pergunta pra Colin…" style="width:100%;border:1px solid var(--line);border-radius:11px;background:var(--panel);color:var(--ink);padding:10px 12px;font:inherit"></textarea>
+    <div class="preview" id="fwdPreview" style="white-space:pre-wrap;max-height:38dvh;overflow:auto;margin-top:12px"></div>
+    <div class="modal-actions">
+      <button type="button" class="btn ghost" id="fwdClose">Voltar</button>
+      <button type="button" class="btn ghost" id="fwdCopy">Copiar</button>
+      <button type="button" class="btn take" id="fwdShare">Compartilhar</button>
+    </div>
+  </div>
+</div>
+<div class="overlay" id="attachOverlay" role="dialog" aria-modal="true" aria-labelledby="attachTitle" style="z-index:98">
+  <div class="modal">
+    <h2 id="attachTitle">Enviar mídia</h2>
+    <div id="attachPreview" style="margin:10px 0"></div>
+    <p id="attachInfo" style="color:var(--muted);font-size:13px"></p>
+    <textarea id="attachCaption" rows="2" placeholder="Legenda (opcional)" style="width:100%;border:1px solid var(--line);border-radius:11px;background:var(--panel);color:var(--ink);padding:10px 12px;font:inherit"></textarea>
+    <div class="modal-actions">
+      <button type="button" class="btn ghost" id="attachCancel">Cancelar</button>
+      <button type="button" class="btn take" id="attachSend">Enviar</button>
+    </div>
+  </div>
+</div>
 <div class="ctx-menu" id="ctxMenu" role="menu" aria-label="Ações da conversa"></div>
 <div class="toast" id="toast" role="status"></div>
 
@@ -1337,6 +1372,9 @@ function icon(name, size) {
     archive: '<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/>',
     copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
     openChat: '<path d="M21 11.5a8.5 8.5 0 0 1-12.4 7.5L3 21l2-5.6A8.5 8.5 0 1 1 21 11.5z"/>',
+    mic: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3"/>',
+    attach: '<path d="m21 12.5-8.5 8.5a5.5 5.5 0 0 1-7.8-7.8L13 5a3.7 3.7 0 0 1 5.2 5.2l-8.2 8.2a1.8 1.8 0 0 1-2.6-2.6L15 8.2"/>',
+    forward: '<path d="m15 5 6 6-6 6"/><path d="M21 11H9a6 6 0 0 0-6 6v3"/>',
     phone: '<path d="M5 4h4l2 5-2.5 1.5a12 12 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A17 17 0 0 1 3 6a2 2 0 0 1 2-2z"/>'
   };
   return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (paths[name] || "") + "</svg>";
@@ -1549,6 +1587,7 @@ function renderChatHead() {
         'aria-pressed="' + unread + '" title="' + (unread ? "Marcar como lida" : "Marcar como não lida") + '">' +
         icon(unread ? "mailOpen" : "mail") + '<span class="btn-label">' + (unread ? "Marcar como lida" : "Marcar como não lida") + "</span></button>" +
       mainAction +
+      (window.painelSouDanielAdmin ? '<button type="button" class="icon-btn" id="fwdBtn" aria-label="Selecionar mensagens para encaminhar pra Colin" title="Encaminhar pra Colin">' + icon("forward", 20) + "</button>" : "") +
       '<button type="button" class="icon-btn" id="detailsBtn" aria-label="Detalhes do chamado">' + icon("info", 20) + "</button>" +
     "</div>";
 
@@ -1559,6 +1598,7 @@ function renderChatHead() {
   var res = $("resolveBtn"); if (res) res.addEventListener("click", function () { markResolved(c); });
   var unres = $("unresolveBtn"); if (unres) unres.addEventListener("click", function () { markUnresolved(c); });
   var rel = $("releaseBtn"); if (rel) rel.addEventListener("click", function () { $("overlay").classList.add("open"); navPush("overlay"); });
+  var fwd = $("fwdBtn"); if (fwd) fwd.addEventListener("click", startForwardSelect);
 }
 
 function renderStrip() {
@@ -1640,6 +1680,58 @@ window.painelMidiaCarregou = function () { if (mensagensGrudadoFim) agendarRolar
     mensagensGrudadoFim = box.scrollHeight - box.scrollTop - box.clientHeight < 160;
   }, { passive: true });
 })();
+/* Encaminhar pra Colin (só Daniel admin): selecionar mensagens e
+   compartilhar/copiar pro chat principal do Muse com a pergunta. */
+var fwdSelecting = false, fwdSelected = {};
+function fwdMsgsOrdenadas() {
+  return selected().messages.slice().sort(function (a, b) {
+    return String(a.sentAt || "").localeCompare(String(b.sentAt || ""));
+  });
+}
+function fwdAtualizaBarra() {
+  var n = Object.keys(fwdSelected).length;
+  $("fwdCount").textContent = n + (n === 1 ? " selecionada" : " selecionadas");
+  $("fwdGo").disabled = !n;
+  $("fwdGo").style.opacity = n ? "1" : ".5";
+}
+function startForwardSelect() {
+  if (!window.painelSouDanielAdmin) return;
+  fwdSelecting = true; fwdSelected = {};
+  document.body.classList.add("fwd-selecting");
+  $("fwdBar").classList.add("open");
+  renderMessages(); fwdAtualizaBarra();
+  toast("Toque nas mensagens para selecionar");
+}
+function stopForwardSelect() {
+  fwdSelecting = false; fwdSelected = {};
+  document.body.classList.remove("fwd-selecting");
+  $("fwdBar").classList.remove("open");
+  renderMessages();
+}
+function fwdTexto() {
+  var c = selected(), msgs = fwdMsgsOrdenadas();
+  var linhas = Object.keys(fwdSelected).map(Number).sort(function (a, b) { return a - b; }).map(function (i) {
+    var m = msgs[i]; if (!m) return "";
+    var quem = m.from === "client" ? c.name : (m.author || (m.from === "elma" ? "ELMA" : c.canal === "rh" ? "RH" : "PRIME"));
+    var txt = m.text || (m.mediaTipo ? "[mídia: " + m.mediaTipo + "]" : "[mídia]");
+    return "[" + (dayLabel(m.sentAt) || "") + " " + (m.time || "") + "] " + quem + ": " + txt;
+  }).filter(Boolean);
+  var pergunta = ($("fwdQuestion").value || "").trim();
+  return "Encaminhado do painel ELMA — conversa com " + c.name + " (" + c.phone + ", número do " +
+    (c.canal === "rh" ? "RH" : "ELMA") + "):\n\n" + linhas.join("\n") +
+    (pergunta ? "\n\nMinha pergunta: " + pergunta : "");
+}
+function fwdAtualizaPreview() { $("fwdPreview").textContent = fwdTexto(); }
+document.addEventListener("click", function (e) {
+  if (!fwdSelecting) return;
+  var el = e.target.closest ? e.target.closest("[data-fwd-idx]") : null;
+  if (!el) return;
+  var i = el.getAttribute("data-fwd-idx");
+  if (fwdSelected[i]) delete fwdSelected[i]; else fwdSelected[i] = true;
+  el.classList.toggle("fwd-sel", !!fwdSelected[i]);
+  var chk = el.querySelector(".fwd-check"); if (chk) chk.textContent = fwdSelected[i] ? "✓" : "";
+  fwdAtualizaBarra();
+});
 function renderMessages() {
   var boxAntes = $("messages");
   var grudado = forcarFimProximaRender || mensagensGrudadoFim ||
@@ -1651,7 +1743,7 @@ function renderMessages() {
     return String(a.sentAt || "").localeCompare(String(b.sentAt || ""));
   });
   var ultimoDia = "";
-  $("messages").innerHTML = msgs.map(function (m) {
+  $("messages").innerHTML = msgs.map(function (m, mi) {
     var chip = "";
     var rotulo = dayLabel(m.sentAt);
     if (rotulo && rotulo !== ultimoDia) { ultimoDia = rotulo; chip = '<div class="day-chip">' + esc(rotulo) + "</div>"; }
@@ -1665,7 +1757,8 @@ function renderMessages() {
           : "<p>" + fmtWa(String(m.text).replace(/^\*[^*]+:\*\s*/,"")) + "</p>")
       : "");
     var meta = '<div class="meta">' + esc(m.time) + (m.from === "client" ? "" : ticks(m)) + "</div>";
-    return chip + '<div class="msg ' + m.from + '">' + author + body + meta + "</div>";
+    var sel = fwdSelected[mi] ? " fwd-sel" : "";
+    return chip + '<div class="msg ' + m.from + sel + '" data-fwd-idx="' + mi + '"><span class="fwd-check">' + (fwdSelected[mi] ? "✓" : "") + "</span>" + author + body + meta + "</div>";
   }).join("") || '<div class="day-chip">Sem mensagens sincronizadas</div>';
   if (grudado) { rolarMensagensFim(); agendarRolarFim(); }
   if (window.carregarMidiasPainel) window.carregarMidiasPainel();
@@ -1687,8 +1780,11 @@ function renderComposer() {
         return '<button type="button" data-quick="' + i + '">' + esc(q.length > 42 ? q.slice(0, 42) + "…" : q) + "</button>";
       }).join("") + "</div>" +
       '<div class="composer">' +
+        '<button type="button" class="icon-btn" id="attachBtn" aria-label="Anexar mídia" title="Anexar mídia">' + icon("attach", 20) + "</button>" +
         '<textarea id="composerInput" rows="1" placeholder="Mensagem" aria-label="Escrever resposta"></textarea>' +
-        '<button type="button" class="send-btn" id="sendBtn" aria-label="Enviar mensagem">' + icon("send", 20) + "</button>" +
+        '<button type="button" class="icon-btn" id="micBtn" aria-label="Gravar áudio" title="Gravar áudio">' + icon("mic", 20) + "</button>" +
+        '<button type="button" class="send-btn" id="sendBtn" aria-label="Enviar mensagem" hidden>' + icon("send", 20) + "</button>" +
+        '<input type="file" id="attachInput" hidden accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip">' +
       "</div>";
     var input = $("composerInput");
     input.addEventListener("keydown", function (e) {
@@ -1698,8 +1794,18 @@ function renderComposer() {
       input.style.height = "auto";
       input.style.height = Math.min(input.scrollHeight, 130) + "px";
       autoReturnSeconds = autoReturnMinutes * 60;
+      var temTexto = !!input.value.trim();
+      $("sendBtn").hidden = !temTexto;
+      $("micBtn").hidden = temTexto;
     });
     $("sendBtn").addEventListener("click", sendMessage);
+    $("attachBtn").addEventListener("click", function () { $("attachInput").click(); });
+    $("attachInput").addEventListener("change", function (e) {
+      var f = e.target.files && e.target.files[0];
+      e.target.value = "";
+      if (f) abrirAnexo(f, f.name);
+    });
+    $("micBtn").addEventListener("click", gravarAudio);
     Array.prototype.forEach.call(zone.querySelectorAll("[data-quick]"), function (btn) {
       btn.addEventListener("click", function () {
         input.value = QUICK[Number(btn.getAttribute("data-quick"))];
@@ -2319,6 +2425,8 @@ function closeLayer(layer) {
   else if (layer === "admin") $("adminOverlay").classList.remove("open");
   else if (layer === "overlay") $("overlay").classList.remove("open");
   else if (layer === "details") $("details").classList.remove("open");
+  else if (layer === "fwd") $("fwdOverlay").classList.remove("open");
+  else if (layer === "attach") $("attachOverlay").classList.remove("open");
 }
 function navClose(layer) {
   /* fecha a camada; a entrada no histórico vira obsoleta e o popstate pula ela */
@@ -2333,6 +2441,8 @@ function layerOpen(layer) {
   if (layer === "admin") return $("adminOverlay").classList.contains("open");
   if (layer === "overlay") return $("overlay").classList.contains("open");
   if (layer === "details") return $("details").classList.contains("open");
+  if (layer === "fwd") return $("fwdOverlay").classList.contains("open");
+  if (layer === "attach") return $("attachOverlay").classList.contains("open");
   return false;
 }
 window.addEventListener("popstate", function () {
@@ -2522,6 +2632,79 @@ async function releaseToBot() {
     : "Conversa devolvida à ELMA" + (r && r.aviso_enviado ? ", com o aviso enviado ao cliente." : " (aviso não enviado: envio em modo de teste)."));
 }
 
+/* Áudio gravado e anexos: prévia com legenda, envio pela Edge Function. */
+var anexoAtual = null, anexoUrl = "";
+function abrirAnexo(blob, filename) {
+  if (blob.size > 10 * 1024 * 1024) { toast("Arquivo maior que 10 MB."); return; }
+  anexoAtual = { blob: blob, filename: filename };
+  if (anexoUrl) URL.revokeObjectURL(anexoUrl);
+  anexoUrl = URL.createObjectURL(blob);
+  var tipo = blob.type || "";
+  $("attachPreview").innerHTML =
+    tipo.indexOf("image/") === 0 ? '<img src="' + anexoUrl + '" alt="" style="max-width:100%;max-height:42dvh;border-radius:12px">'
+    : tipo.indexOf("video/") === 0 ? '<video src="' + anexoUrl + '" controls style="max-width:100%;max-height:42dvh;border-radius:12px"></video>'
+    : tipo.indexOf("audio/") === 0 ? '<audio src="' + anexoUrl + '" controls style="width:100%"></audio>'
+    : '<p style="font-size:32px;margin:0">📎</p>';
+  $("attachInfo").textContent = filename + " · " + (blob.size / 1024).toFixed(0) + " KB";
+  $("attachCaption").value = "";
+  $("attachCaption").style.display = tipo.indexOf("audio/") === 0 ? "none" : "";
+  $("attachOverlay").classList.add("open"); navPush("attach");
+}
+var gravador = null, gravChunks = [], gravStream = null, gravInicio = 0, gravTimer = null;
+async function gravarAudio() {
+  if (gravador) { gravador.stop(); return; }
+  try {
+    gravStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (e) { toast("Permita o microfone para gravar áudio."); return; }
+  gravChunks = [];
+  var mime = ["audio/ogg;codecs=opus", "audio/webm;codecs=opus", "audio/mp4"].filter(function (m) {
+    return window.MediaRecorder && MediaRecorder.isTypeSupported(m);
+  })[0] || "";
+  gravador = new MediaRecorder(gravStream, mime ? { mimeType: mime } : undefined);
+  gravador.ondataavailable = function (e) { if (e.data.size) gravChunks.push(e.data); };
+  gravador.onstop = function () {
+    clearInterval(gravTimer);
+    gravStream.getTracks().forEach(function (t) { t.stop(); });
+    var tipo = gravador.mimeType || "audio/webm";
+    var blob = new Blob(gravChunks, { type: tipo });
+    gravador = null;
+    var mic = $("micBtn"); if (mic) { mic.style.color = ""; mic.title = "Gravar áudio"; }
+    if (blob.size > 1000) abrirAnexo(blob, "audio-" + Date.now() + (tipo.indexOf("ogg") !== -1 ? ".ogg" : tipo.indexOf("mp4") !== -1 ? ".m4a" : ".webm"));
+  };
+  gravador.start();
+  gravInicio = Date.now();
+  var mic = $("micBtn");
+  mic.style.color = "#dc2626";
+  toast("Gravando… toque no microfone de novo para parar");
+  gravTimer = setInterval(function () {
+    var seg = Math.floor((Date.now() - gravInicio) / 1000);
+    if (mic) mic.title = "Gravando " + Math.floor(seg / 60) + ":" + String(seg % 60).padStart(2, "0") + " — toque para parar";
+    if (seg >= 300 && gravador) gravador.stop();
+  }, 500);
+}
+async function enviarAnexo() {
+  if (!anexoAtual || !window.painelMidiaEnviar) { toast("Carregando… tente de novo."); return; }
+  var c = selected(), btn = $("attachSend");
+  btn.disabled = true; btn.textContent = "Enviando…";
+  var caption = $("attachCaption").value.trim();
+  var rotulo = anexoAtual.blob.type.indexOf("audio/") === 0 ? "[áudio]"
+    : anexoAtual.blob.type.indexOf("image/") === 0 ? "[imagem]"
+    : anexoAtual.blob.type.indexOf("video/") === 0 ? "[vídeo]" : "[documento: " + anexoAtual.filename + "]";
+  var msg = { from: "human", author: "Daniel César", text: caption || rotulo, time: nowTime(), sentAt: new Date().toISOString(), envio: "sending", otimista: true };
+  c.messages.push(msg); c.preview = caption || rotulo; c.time = nowTime();
+  try {
+    await window.painelMidiaEnviar(c, anexoAtual.blob, anexoAtual.filename, caption);
+    msg.envio = "sent";
+    navClose("attach"); anexoAtual = null;
+    toast("Mídia enviada.");
+  } catch (e) {
+    msg.envio = "failed";
+    toast(e.message);
+  }
+  btn.disabled = false; btn.textContent = "Enviar";
+  renderAll(true);
+}
+
 async function sendMessage() {
   var c = selected();
   var input = $("composerInput");
@@ -2648,6 +2831,29 @@ Array.prototype.forEach.call(document.querySelectorAll("[data-settings-tab]"), f
   });
 });
 $("adminClose").addEventListener("click", function(){ navClose("admin"); });
+$("fwdCancel").addEventListener("click", stopForwardSelect);
+$("fwdGo").addEventListener("click", function () {
+  if (!Object.keys(fwdSelected).length) return;
+  $("fwdQuestion").value = ""; fwdAtualizaPreview();
+  $("fwdOverlay").classList.add("open"); navPush("fwd");
+});
+$("fwdQuestion").addEventListener("input", fwdAtualizaPreview);
+$("fwdClose").addEventListener("click", function () { navClose("fwd"); });
+$("fwdCopy").addEventListener("click", async function () {
+  try { await navigator.clipboard.writeText(fwdTexto()); toast("Copiado — cole no chat principal da Colin."); }
+  catch (e) { toast("Não consegui copiar neste aparelho."); }
+});
+$("fwdShare").addEventListener("click", async function () {
+  var texto = fwdTexto();
+  if (navigator.share) {
+    try { await navigator.share({ title: "Encaminhar pra Colin", text: texto }); stopForwardSelect(); navClose("fwd"); return; }
+    catch (e) { if (e && e.name === "AbortError") return; }
+  }
+  try { await navigator.clipboard.writeText(texto); toast("Copiado — cole no chat principal da Colin."); }
+  catch (e) { toast("Compartilhar não disponível neste aparelho."); }
+});
+$("attachCancel").addEventListener("click", function () { navClose("attach"); anexoAtual = null; });
+$("attachSend").addEventListener("click", enviarAnexo);
 $("adminOverlay").addEventListener("click", function(e){ if (e.target === $("adminOverlay")) navClose("admin"); });
 
 
@@ -2803,7 +3009,7 @@ fillSignupSectors();
 renderAll(false);
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/js/painel-elma-data.js?v=20261231ad"></script>
+<script src="assets/js/painel-elma-data.js?v=20261231ae"></script>
 <script>
 if ("serviceWorker" in navigator) {
   /* Atualização forçada: nunca ficar preso numa versão antiga em cache.

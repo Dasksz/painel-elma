@@ -107,6 +107,9 @@
     /* Uma só aba acessível (sem RH e sem ser administrador): menu
        inferior e seletor de abas somem — não há pra onde navegar. */
     var duasAbas = eu.role === "Administrador" || (eu.sectors || []).indexOf("RH") !== -1;
+    /* Atalho de encaminhar pra Colin: só Daniel (admin e criador). */
+    window.painelSouDanielAdmin = eu.role === "Administrador" && meuEmail === "danielcezar@primedistribuicaoba.com.br";
+    if (window.painelSouDanielAdmin && typeof renderChatHead === "function") { try { renderChatHead(); } catch (e) {} }
     document.body.classList.toggle("single-tab", !duasAbas);
     if (!duasAbas && typeof state !== "undefined" && state.view === "rh") { state.view = "elma"; }
     var nome = eu.firstName || (eu.name || "").split(" ")[0] || "";
@@ -826,6 +829,25 @@
       var detalhe = "";
       try { detalhe = (await r.error.context.json()).error || ""; } catch (e) {}
       throw new Error(detalhe || "Não consegui concluir agora. Nada foi enviado.");
+    }
+    return r.data;
+  };
+  window.painelMidiaEnviar = async function (conversa, blob, filename, caption) {
+    var buf = await blob.arrayBuffer();
+    var bytes = new Uint8Array(buf), bin = "";
+    for (var i = 0; i < bytes.length; i += 0x8000) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    }
+    var chatId = conversa.id.split("|").slice(1).join("|");
+    var r = await comTimeout(client.functions.invoke("elma-waha-sync", {
+      body: { action: "send_media", canal: conversa.canal, chat_id: chatId,
+        data: btoa(bin), mimetype: blob.type || "application/octet-stream",
+        filename: filename || "arquivo", caption: caption || "" },
+    }), 90000, "midia");
+    if (r.error) {
+      var detalhe = "";
+      try { detalhe = (await r.error.context.json()).error || ""; } catch (e) {}
+      throw new Error(detalhe || "Não consegui enviar a mídia. Nada foi enviado.");
     }
     return r.data;
   };

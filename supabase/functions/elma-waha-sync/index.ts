@@ -512,6 +512,55 @@ async function acaoPainel(
     return json({ ok: true, aviso_enviado: avisoEnviado, modo: cfg.get("envio_painel_modo") ?? "teste" });
   }
 
+  if (body.action === "send_media") {
+    if (!souDono) return json({ error: "assuma a conversa antes de responder" }, 409);
+    if (!envioLiberado()) return json({ error: "Envio em modo de teste: este número ainda não está liberado. Nada foi enviado.", modo: "teste" }, 403);
+    const data = String(body.data ?? "");
+    const mimetype = String(body.mimetype ?? "application/octet-stream");
+    const filename = String(body.filename ?? "arquivo").slice(0, 120);
+    const caption = String(body.caption ?? "").trim().slice(0, 1000);
+    if (!data || data.length > 14_000_000) return json({ error: "arquivo inválido ou maior que 10 MB" }, 400);
+    const endpoint = mimetype.startsWith("image/") ? "sendImage"
+      : mimetype.startsWith("video/") ? "sendVideo"
+      : mimetype.startsWith("audio/") ? "sendVoice" : "sendFile";
+    const payload: Record<string, unknown> = {
+      session: "default", chatId,
+      file: { mimetype, filename, data },
+    };
+    if (endpoint === "sendVoice") payload.convert = true;
+    else if (caption) payload.caption = `*${nome}:* ${caption}`;
+    let wahaId: string | boolean = false;
+    try {
+      const r = await fetch(`${canal.base}/api/${endpoint}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Api-Key": canal.key },
+        body: JSON.stringify(payload), signal: AbortSignal.timeout(60000),
+      });
+      if (r.ok) {
+        const d = await r.json().catch(() => ({}));
+        const id = d?.id?._serialized ?? d?.id?.id ?? d?.id ?? "";
+        wahaId = typeof id === "string" && id ? id : true;
+      }
+    } catch { wahaId = false; }
+    if (!wahaId) return json({ error: "WAHA não aceitou o envio da mídia; nada foi registrado como enviado" }, 502);
+    const msgId = typeof wahaId === "string" && wahaId ? wahaId : `painel-${crypto.randomUUID()}`;
+    const rotulo = endpoint === "sendVoice" ? "[áudio]" : endpoint === "sendImage" ? "[imagem]" : endpoint === "sendVideo" ? "[vídeo]" : `[documento: ${filename}]`;
+    await supabase.from("elma_mensagens").upsert({
+      canal: canalNome, id: msgId, chat_id: chatId, de: "human", autor: nome,
+      texto: caption ? `*${nome}:* ${caption}` : rotulo, enviada_em: agora,
+      midia_tipo: mimetype, midia_arquivo: filename,
+    }, { onConflict: "canal,id" });
+    await supabase.from("elma_chamados").update({
+      ultima_mensagem: (caption || rotulo).slice(0, 200), ultima_em: agora,
+      ultima_atividade_humano: agora, nao_lidas: 0,
+    }).eq("canal", canalNome).eq("chat_id", chatId);
+    if (canalNome === "elma" && telefone) {
+      await supabase.from("elma_painel_pausas").update({ expira_em: expira }).eq("telefone", telefone);
+    }
+    await evento("enviou_midia", `${endpoint} ${filename}`.slice(0, 120));
+    return json({ ok: true, id: msgId, canal: canalNome });
+  }
+
   // send
   const texto = String(body.texto ?? "").trim();
   if (!texto || texto.length > 2000) return json({ error: "texto inválido" }, 400);
