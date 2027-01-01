@@ -105,6 +105,7 @@ svg{flex:none}
   padding:0 5px;display:inline-grid;place-items:center;font-size:11px;font-weight:800;
   position:absolute;top:-7px;right:-7px;border:2px solid var(--navy);
 }
+.dash-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.dash-card{border:1px solid var(--line,#ccc);border-radius:14px;padding:12px}.dash-card h3{margin:0 0 6px}.dash-card p{margin:3px 0;font-size:13px;color:var(--muted)}.dash-num{font-size:30px;font-weight:800}.dash-num small{font-size:13px;font-weight:600;color:var(--muted)}@media(max-width:560px){.dash-grid{grid-template-columns:1fr}}
 .storage-box{margin:2px 8px 10px;padding:10px 12px;font-size:13px;line-height:1.45;border:1px solid var(--line,#ccc);border-radius:14px}
 .storage-box .row{display:flex;justify-content:space-between;gap:10px;padding:2px 0}
 .storage-box .row b{text-align:right;white-space:nowrap}
@@ -882,6 +883,10 @@ body.single-tab .bottom-nav,body.single-tab .view-switch{display:none!important}
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="19" r="3"/><circle cx="18" cy="5" r="3"/><path d="M9 19h6.5a3.5 3.5 0 0 0 0-7h-7a3.5 3.5 0 0 1 0-7H15"/></svg>
               <span>Direcionamento<small>Regras de triagem por assunto</small></span>
             </button>
+            <button class="settings-item" type="button" role="menuitem" data-settings-tab="dashboard">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-6 4 3 5-8"/></svg>
+              <span>Dashboard<small>Tempo de resposta e sem atendimento</small></span>
+            </button>
             <button class="settings-item" type="button" role="menuitem" data-settings-tab="overview">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/></svg>
               <span>Resumo<small>Quem assumiu o quê e indicadores</small></span>
@@ -895,8 +900,7 @@ body.single-tab .bottom-nav,body.single-tab .view-switch{display:none!important}
               <span>Armazenamento<small id="storageStatus">Cache e dados neste aparelho</small></span>
             </button>
             <div class="storage-box" id="storageBox" hidden>
-              <div class="row"><span>Áudios</span><b id="stAudios">…</b></div>
-              <div class="row"><span>Imagens e figurinhas</span><b id="stImagens">…</b></div>
+              <div class="row"><span>Mídia salva</span><b id="stAudios">…</b></div>
               <div class="row"><span>App + dados locais</span><b><span id="stCache">…</span> + <span id="stDados">…</span></b></div>
               <div class="row"><span>Proteção do Android</span><b id="stPersist">…</b></div>
               <div class="acts">
@@ -1746,7 +1750,7 @@ function renderViewChrome(){
   });
 }
 function adminTabsHtml(){
-  var tabs=[["overview","Resumo"],["users","Usuários"],["sectors","Setores"],["quick","Respostas rápidas"],["messages","Mensagem e tempos"],["routing","Direcionamento"]];
+  var tabs=[["dashboard","Dashboard"],["overview","Resumo"],["users","Usuários"],["sectors","Setores"],["quick","Respostas rápidas"],["messages","Mensagem e tempos"],["routing","Direcionamento"]];
   return '<div class="admin-tabs" role="group" aria-label="Seções da administração">' + tabs.map(function(t){
     var badge = t[0]==="users" && pendingUsers.length ? '<span class="badge">' + pendingUsers.length + " pendente(s)</span>" : "";
     return '<button type="button" data-admin-tab="' + t[0] + '" aria-pressed="' + (adminTab===t[0]) + '">' + t[1] + badge + "</button>";
@@ -1760,7 +1764,53 @@ function sectorChips(selected, attr, idx){
 }
 function renderAdmin(){
   var body = "";
-  if (adminTab === "overview") {
+  if (adminTab === "dashboard") {
+    var agora = Date.now();
+    function fmtDur(ms){ if(ms==null||!isFinite(ms)) return "—"; var m=Math.round(ms/60000);
+      if(m<60) return m+" min"; var h=Math.floor(m/60); if(h<24) return h+"h"+String(m%60).padStart(2,"0");
+      return Math.floor(h/24)+"d "+(h%24)+"h"; }
+    function stats(lista){
+      var tempos=[], sem=0, maisAntiga=null, naoLidas=0;
+      lista.forEach(function(c){
+        naoLidas += c.unread||0;
+        var msgs=(c.messages||[]).slice().sort(function(a,b){return String(a.sentAt).localeCompare(String(b.sentAt));});
+        var pendente=null;
+        msgs.forEach(function(m){
+          var quando=Date.parse(m.sentAt); if(!isFinite(quando)) return;
+          if(m.from==="client"){ if(pendente==null) pendente=quando; }
+          else if(pendente!=null){ tempos.push(quando-pendente); pendente=null; }
+        });
+        var ultima=msgs[msgs.length-1];
+        if(c.status==="waiting"||c.status==="unanswered"||(ultima&&ultima.from==="client")){
+          sem++; var q=ultima?Date.parse(ultima.sentAt):NaN;
+          if(isFinite(q)&&(maisAntiga==null||q<maisAntiga)) maisAntiga=q;
+        }
+      });
+      tempos.sort(function(a,b){return a-b;});
+      var mediana=tempos.length?tempos[Math.floor(tempos.length/2)]:null;
+      return { total:lista.length, sem:sem, naoLidas:naoLidas, mediana:mediana,
+        espera:maisAntiga!=null?agora-maisAntiga:null };
+    }
+    var cli=stats(conversations.filter(function(c){return c.canal!=="rh";}));
+    var col=stats(conversations.filter(function(c){return c.canal==="rh";}));
+    function card(titulo,st){
+      return '<div class="dash-card"><h3>'+titulo+'</h3>'+
+        '<div class="dash-num">'+st.sem+'<small> sem atendimento</small></div>'+
+        '<p>Tempo de resposta (mediana): <b>'+fmtDur(st.mediana)+'</b></p>'+
+        '<p>Espera mais antiga: <b>'+fmtDur(st.espera)+'</b></p>'+
+        '<p>'+st.total+' conversas · '+st.naoLidas+' não lidas</p></div>';
+    }
+    var setores=SECTORS.map(function(sec){
+      var l=conversations.filter(function(c){return c.canal!=="rh"&&c.sector===sec;});
+      var s=stats(l);
+      return "<tr><td><b>"+esc(sec)+"</b></td><td>"+s.total+"</td><td>"+s.sem+"</td><td>"+fmtDur(s.mediana)+"</td></tr>";
+    }).join("");
+    body='<div class="dash-grid">'+card("Clientes · ELMA",cli)+card("Colaboradores · RH",col)+"</div>"+
+      "<h3>Clientes por setor</h3>"+
+      '<table class="admin-table"><thead><tr><th>Setor</th><th>Conversas</th><th>Sem atendimento</th><th>Resposta</th></tr></thead><tbody>'+setores+"</tbody></table>"+
+      '<p class="note">Resumo das conversas carregadas no painel. Sem atendimento = aguardando humano, sem resposta ou última mensagem do cliente/colaborador.</p>';
+  }
+  else if (adminTab === "overview") {
     var assumed = conversations.filter(function(c){ return c.status.indexOf("human")===0; }).map(function(c){
       return "<tr><td><b>" + esc(c.owner) + "</b></td><td>" + esc(c.name) + " · " + esc(c.ticket) + "</td><td>" + esc(c.sector) + "</td><td>" + esc(c.subject) + "</td></tr>";
     }).join("") || '<tr><td colspan="4">Ninguém com conversa assumida agora.</td></tr>';
@@ -2501,7 +2551,7 @@ fillSignupSectors();
 renderAll(false);
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/js/painel-elma-data.js?v=20261231ab"></script>
+<script src="assets/js/painel-elma-data.js?v=20261231ac"></script>
 <script>
 if ("serviceWorker" in navigator) {
   /* Atualização forçada: nunca ficar preso numa versão antiga em cache.

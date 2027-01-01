@@ -750,17 +750,12 @@
   var midiaCache = {};
   var midiaFila = [];
   var midiaAtivas = 0;
-  /* Mídia salva NO APARELHO (IndexedDB), não no banco: áudio, imagem e
-     figurinha (webp) baixados uma vez abrem de novo sem baixar.
-     Limites por tipo, com rotação apagando o menos usado:
-     áudios 50 MB/300, imagens 100 MB/500, validade 90 dias. */
-  var MIDIA_LIMITES = {
-    audio: { bytes: 50 * 1024 * 1024, itens: 300 },
-    imagem: { bytes: 100 * 1024 * 1024, itens: 500 },
-  };
-  var AUDIO_LIMITE_BYTES = MIDIA_LIMITES.audio.bytes;
-  var AUDIO_LIMITE_ITENS = MIDIA_LIMITES.audio.itens;
-  var AUDIO_VALIDADE_MS = 90 * 24 * 3600 * 1000;
+  /* Toda mídia baixada fica salva NO APARELHO (IndexedDB), não no banco:
+     áudio, imagem, figurinha, vídeo e documento abrem de novo sem baixar.
+     Limite único total de 200 MB, limpeza automática após 2 meses e
+     rotação apagando o menos usado ao passar do limite. */
+  var MIDIA_LIMITE_TOTAL = 200 * 1024 * 1024;
+  var AUDIO_VALIDADE_MS = 60 * 24 * 3600 * 1000;
   var audioDbPromise = null;
   function abrirAudioDb() {
     if (!("indexedDB" in window)) return Promise.reject(new Error("sem indexedDB"));
@@ -801,7 +796,7 @@
       }).catch(function () { return null; });
   }
   function audioCachePut(chave, blob, categoria) {
-    if (!blob || blob.size > 10 * 1024 * 1024) return Promise.resolve();
+    if (!blob || blob.size > 25 * 1024 * 1024) return Promise.resolve();
     var item = { chave: chave, blob: blob, bytes: blob.size, acesso: Date.now(),
       categoria: categoria || "audio" };
     return audioTx("readwrite", function (st) { return st.put(item); })
@@ -811,20 +806,15 @@
   function audioCachePodar() {
     return audioTx("readonly", function (st) { return st.getAll(); })
       .then(function (itens) {
+        var lista = (itens || []).sort(function (a, b) { return a.acesso - b.acesso; });
+        var total = lista.reduce(function (s, i) { return s + (i.bytes || 0); }, 0);
         var apagar = [];
         var agora = Date.now();
-        Object.keys(MIDIA_LIMITES).forEach(function (cat) {
-          var lista = (itens || []).filter(function (i) { return (i.categoria || "audio") === cat; })
-            .sort(function (a, b) { return a.acesso - b.acesso; });
-          var total = lista.reduce(function (s, i) { return s + (i.bytes || 0); }, 0);
-          var lim = MIDIA_LIMITES[cat];
-          while (lista.length && (agora - lista[0].acesso > AUDIO_VALIDADE_MS ||
-                 total > lim.bytes || lista.length > lim.itens)) {
-            var velho = lista.shift();
-            apagar.push(velho.chave);
-            total -= velho.bytes || 0;
-          }
-        });
+        while (lista.length && (agora - lista[0].acesso > AUDIO_VALIDADE_MS || total > MIDIA_LIMITE_TOTAL)) {
+          var velho = lista.shift();
+          apagar.push(velho.chave);
+          total -= velho.bytes || 0;
+        }
         if (!apagar.length) return;
         return audioTx("readwrite", function (st) {
           apagar.forEach(function (k) { st.delete(k); });
@@ -842,17 +832,10 @@
     return audioTx("readonly", function (st) { return st.getAll(); })
       .then(function (itens) {
         itens = itens || [];
-        var por = {};
-        Object.keys(MIDIA_LIMITES).forEach(function (cat) {
-          var lista = itens.filter(function (i) { return (i.categoria || "audio") === cat; });
-          por[cat] = { itens: lista.length,
-            bytes: lista.reduce(function (s, i) { return s + (i.bytes || 0); }, 0),
-            limiteBytes: MIDIA_LIMITES[cat].bytes, limiteItens: MIDIA_LIMITES[cat].itens };
-        });
         return { itens: itens.length,
           bytes: itens.reduce(function (s, i) { return s + (i.bytes || 0); }, 0),
-          limiteBytes: AUDIO_LIMITE_BYTES, limiteItens: AUDIO_LIMITE_ITENS, por: por };
-      }).catch(function () { return { itens: 0, bytes: 0, limiteBytes: AUDIO_LIMITE_BYTES, limiteItens: AUDIO_LIMITE_ITENS }; });
+          limiteBytes: MIDIA_LIMITE_TOTAL };
+      }).catch(function () { return { itens: 0, bytes: 0, limiteBytes: MIDIA_LIMITE_TOTAL }; });
   };
   /* Configurações > Armazenamento: ver cache/dados, proteção
      persistente e limpeza manual, tudo neste aparelho. */
@@ -890,11 +873,9 @@
       } catch (e) {}
       document.getElementById("stDados").textContent = fmt(dados);
       window.painelAudioCacheInfo().then(function (info) {
-        var a = info.por.audio, im = info.por.imagem;
-        document.getElementById("stAudios").textContent = a.itens + " · " + fmt(a.bytes) + " / 50 MB";
-        document.getElementById("stImagens").textContent = im.itens + " · " + fmt(im.bytes) + " / 100 MB";
+        document.getElementById("stAudios").textContent = fmt(info.bytes) + " / 200 MB";
         document.getElementById("storageStatus").textContent =
-          "Mídia: " + fmt(info.bytes) + " de 150 MB neste aparelho";
+          "Mídia: " + fmt(info.bytes) + " de 200 MB · limpa após 2 meses";
       });
       tamanhoCacheApp().then(function (n) {
         document.getElementById("stCache").textContent = fmt(n);
@@ -1004,7 +985,7 @@
       }
       midiaFila.push(function () {
         var ehAudio = tipo.startsWith("audio/");
-        var categoria = ehAudio ? "audio" : (tipo.startsWith("image/") ? "imagem" : null);
+        var categoria = tipo.split("/")[0] || "midia";
         var promessa = midiaCache[chave]
           ? Promise.resolve(midiaCache[chave])
           : (categoria ? audioCacheGet(chave) : Promise.resolve(null)).then(function (salvo) {
