@@ -184,10 +184,50 @@
           ? (c.assumido_email.toLowerCase() === meuEmail ? "human-me" : "human-other")
           : c.status,
         owner: c.assumido_por || c.responsavel,
-        unread: c.nao_lidas || 0, ultimaEm: c.ultima_em || "", time: dataLista(c.ultima_em),
+        unread: c.nao_lidas || 0, ultimaEm: c.ultima_em || "", resolvidaAte: c.resolvida_ate || "", time: dataLista(c.ultima_em),
         preview: String(c.ultima_mensagem||"").replace(/[*_~]/g,""), messages: porChat[(c.canal || "elma") + "|" + c.chat_id] || [],
         events: [{ text: c.canal === "rh" ? "Conversa do número do RH" : (c.status === "waiting" ? "Aguardando humano" : c.status === "unanswered" ? "Sem resposta" : "Com a ELMA"),
                    time: hora(c.ultima_em), kind: c.status === "waiting" ? "hot" : "" }] };
+    });
+
+  /* Agradecimento/confirmação depois da nossa resposta encerra a conversa:
+     "Entendi Daniel. Obg" não é cliente sem atendimento. Só vale se a
+     mensagem anterior foi nossa e o texto é só encerramento (sem pergunta
+     nem pedido). */
+  function ehEncerramento(texto) {
+    var t = String(texto || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    if (t.indexOf("?") !== -1) return false;
+    var palavras = t.replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter(Boolean);
+    if (!palavras.length) return /^[\s\u{1F44D}\u{1F64F}\u2764\uFE0F\u{1F60A}\u{1F601}\u{1F44F}]+$/u.test(String(texto || "").trim());
+    if (palavras.length > 8) return false;
+    var ok = { entendi:1, compreendi:1, obrigado:1, obrigada:1, obg:1, valeu:1, ta:1, esta:1, bem:1,
+      ok:1, certo:1, certinho:1, perfeito:1, combinado:1, beleza:1, otimo:1, show:1, amem:1,
+      nada:1, disponha:1, ate:1, mais:1, tchau:1, boa:1, bom:1, noite:1, dia:1, tarde:1,
+      feliz:1, ano:1, novo:1, natal:1, igualmente:1, pra:1, para:1, voce:1, vc:1, tambem:1,
+      daniel:1, rh:1, prime:1, elma:1, deus:1, abencoe:1, gratidao:1, agradeco:1, muito:1 };
+    if (!palavras.every(function (w) { return ok[w]; })) return false;
+    /* Saudação sozinha ("bom dia", "feliz ano novo") pode abrir conversa:
+       precisa ter agradecimento/confirmação junto. */
+    return palavras.some(function (w) {
+      return ["entendi","compreendi","obrigado","obrigada","obg","valeu","ok","certo","certinho",
+        "perfeito","combinado","beleza","otimo","show","amem","gratidao","agradeco","igualmente"].indexOf(w) !== -1;
+    }) || (palavras.indexOf("bem") !== -1);
+  }
+
+    conversations.forEach(function (c) {
+      if (c.status !== "waiting" && c.status !== "unanswered") return;
+      /* Marcada resolvida manualmente até a última mensagem: fora da fila.
+         Mensagem nova (ultimaEm maior) reabre sozinha. */
+      if (c.resolvidaAte && c.ultimaEm && c.resolvidaAte >= c.ultimaEm) {
+        c.status = c.canal === "rh" ? "answered" : "closed"; return;
+      }
+      var msgs = (c.messages || []).slice().sort(function (a, b) {
+        return String(a.sentAt).localeCompare(String(b.sentAt)); });
+      var ultima = msgs[msgs.length - 1], anterior = msgs[msgs.length - 2];
+      if (ultima && anterior && ultima.from === "client" && anterior.from !== "client" &&
+          ehEncerramento(ultima.text)) {
+        c.status = c.canal === "rh" ? "answered" : "bot";
+      }
     });
     /* Lida no aparelho continua lida após sincronizar (o banco não
        guarda leitura por pessoa); mensagem mais nova volta a destacar. */

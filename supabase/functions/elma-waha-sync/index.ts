@@ -23,6 +23,19 @@ function canais(): Canal[] {
   return lista;
 }
 
+
+// Agradecimento/confirmação após a nossa resposta encerra a conversa
+// ("Entendi Daniel. Obg" não é sem atendimento). Saudação sozinha não.
+function ehEncerramento(texto: string): boolean {
+  const t = String(texto ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  if (t.includes("?")) return false;
+  const palavras = t.replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter(Boolean);
+  if (!palavras.length || palavras.length > 8) return false;
+  const ok = new Set(["entendi","compreendi","obrigado","obrigada","obg","valeu","ta","esta","bem","ok","certo","certinho","perfeito","combinado","beleza","otimo","show","amem","nada","disponha","ate","mais","tchau","boa","bom","noite","dia","tarde","feliz","ano","novo","natal","igualmente","pra","para","voce","vc","tambem","daniel","rh","prime","elma","deus","abencoe","gratidao","agradeco","muito"]);
+  if (!palavras.every((w) => ok.has(w))) return false;
+  return palavras.some((w) => ["entendi","compreendi","obrigado","obrigada","obg","valeu","ok","certo","certinho","perfeito","combinado","beleza","otimo","show","amem","gratidao","agradeco","igualmente","bem"].includes(w));
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   const supabase = createClient(
@@ -129,7 +142,7 @@ Deno.serve(async (req) => {
 
 
   // Etapa 3: assumir / responder / encerrar pelo painel.
-  if (["take", "send", "release"].includes(body?.action)) {
+  if (["take", "send", "release", "resolve"].includes(body?.action)) {
     return await acaoPainel(supabase, userData.user, body);
   }
 
@@ -207,7 +220,7 @@ async function sincronizarCanal(
   // Quem assumiu pelo painel não é sobrescrito pela sincronização;
   // pausa vencida (sem atividade) devolve a conversa automaticamente.
   const { data: existentes } = await supabase.from("elma_chamados")
-    .select("chat_id,assumido_por,assumido_email,ultima_atividade_humano,telefone,nome,ultima_em,status,ultima_mensagem,setor")
+    .select("chat_id,assumido_por,assumido_email,ultima_atividade_humano,telefone,nome,ultima_em,status,ultima_mensagem,setor,resolvida_ate")
     .eq("canal", canal.nome);
   const assumidos = new Map((existentes ?? []).map((c: any) => [c.chat_id, c]));
   const { data: cfgRetorno } = await supabase.from("elma_config")
@@ -236,7 +249,10 @@ async function sincronizarCanal(
     if (!chatId || chatId.endsWith("@g.us") || chatId.endsWith("@lid") ||
         chatId === "status@broadcast") continue;
     const last = chat.lastMessage ?? {};
-    const semResposta = last.fromMe === false;
+    const atualPrev = assumidos.get(chatId);
+    const semResposta = last.fromMe === false &&
+      !(ehEncerramento(last.body ?? "") &&
+        (atualPrev?.status === "human-other" || atualPrev?.status === "bot"));
     const transferido = canal.nome === "elma" && handoffs.has(chatId);
     const aguardando = canal.nome === "rh" ? semResposta : transferido;
     const atual = assumidos.get(chatId);
@@ -262,7 +278,7 @@ async function sincronizarCanal(
       nome: nomeDe(chatId) || atual?.nome || "",
       telefone: chatId.split("@")[0],
       setor: canal.nome === "rh" ? "RH" : (setorDoTeam(handoffs.get(chatId) ?? "") ?? atual?.setor ?? setorDe(last.body ?? "")),
-      status: assumido ? "human" : (aguardando ? "waiting" : (canal.nome === "rh" ? "human-other" : (semResposta ? "unanswered" : "bot"))),
+      status: assumido ? "human" : ((atual?.resolvida_ate && last.timestamp && new Date(atual.resolvida_ate).getTime() >= last.timestamp * 1000) ? "closed" : (aguardando ? "waiting" : (canal.nome === "rh" ? "human-other" : (semResposta ? "unanswered" : "bot")))),
       responsavel: assumido ? (assumido.assumido_por ?? "Humano") : (aguardando ? "—" : canal.rotulo),
       ultima_mensagem: (last.fromMe ? `${canal.rotulo}: ` : "") +
         (last.body ?? (last.hasMedia ? "[mídia]" : "")),
@@ -427,6 +443,15 @@ async function acaoPainel(
     }
     await evento("assumiu", canalNome === "elma" ? "ELMA pausada neste chamado" : "número do RH");
     return json({ ok: true, assumido_por: nome, canal: canalNome });
+  }
+
+  if (body.action === "resolve") {
+    await supabase.from("elma_chamados").update({
+      status: "closed", nao_lidas: 0,
+      resolvida_ate: chamado.ultima_em ?? agora, resolvida_por: nome,
+    }).eq("canal", canalNome).eq("chat_id", chatId);
+    await evento("resolvida", "marcada manualmente no painel");
+    return json({ ok: true, canal: canalNome });
   }
 
   const souDono = canalNome === "rh" || chamado.assumido_email?.toLowerCase() === email;

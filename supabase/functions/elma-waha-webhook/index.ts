@@ -6,6 +6,19 @@
 // Deploy: EVOLUÇÃO ANUAL (vawrdqreibhlfsfvxbpv), verify_jwt=false.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
+
+// Agradecimento/confirmação após a nossa resposta encerra a conversa
+// ("Entendi Daniel. Obg" não é sem atendimento). Saudação sozinha não.
+function ehEncerramento(texto: string): boolean {
+  const t = String(texto ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  if (t.includes("?")) return false;
+  const palavras = t.replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter(Boolean);
+  if (!palavras.length || palavras.length > 8) return false;
+  const ok = new Set(["entendi","compreendi","obrigado","obrigada","obg","valeu","ta","esta","bem","ok","certo","certinho","perfeito","combinado","beleza","otimo","show","amem","nada","disponha","ate","mais","tchau","boa","bom","noite","dia","tarde","feliz","ano","novo","natal","igualmente","pra","para","voce","vc","tambem","daniel","rh","prime","elma","deus","abencoe","gratidao","agradeco","muito"]);
+  if (!palavras.every((w) => ok.has(w))) return false;
+  return palavras.some((w) => ["entendi","compreendi","obrigado","obrigada","obg","valeu","ok","certo","certinho","perfeito","combinado","beleza","otimo","show","amem","gratidao","agradeco","igualmente","bem"].includes(w));
+}
+
 Deno.serve(async (req) => {
   const t0 = Date.now();
   const json = (o: unknown, s = 200) =>
@@ -118,14 +131,16 @@ Deno.serve(async (req) => {
     const { data: hs } = await supabase.rpc("elma_handoffs_aguardando");
     transferido = (hs ?? []).some((h: any) => String(h.chat_id) === chatId);
   }
-  const aguardando = canal === "rh" ? !fromMe : transferido;
+  const encerramento = !fromMe && ehEncerramento(texto) &&
+    (atual?.status === "human-other" || atual?.status === "bot");
+  const aguardando = canal === "rh" ? (!fromMe && !encerramento) : transferido;
   // Chamado primeiro: elma_mensagens tem FK (canal, chat_id).
   const { error: e2 } = await supabase.from("elma_chamados").upsert({
     canal, chat_id: chatId,
     nome: atual?.nome ?? "",
     telefone: chatId.split("@")[0],
     setor,
-    status: assumido ? "human" : (aguardando ? "waiting" : (canal === "rh" ? "human-other" : (!fromMe ? "unanswered" : "bot"))),
+    status: assumido ? "human" : ((atual?.resolvida_ate && new Date(atual.resolvida_ate).getTime() >= new Date(enviadaEm).getTime()) ? "closed" : (aguardando ? "waiting" : (canal === "rh" ? "human-other" : (!fromMe && !encerramento ? "unanswered" : "bot")))),
     responsavel: assumido ? (atual?.assumido_por ?? "Humano") : (aguardando ? "—" : rotulo),
     nao_lidas: fromMe ? 0 : (atual?.nao_lidas ?? 0) + 1,
     ultima_mensagem: (fromMe ? `${rotulo}: ` : "") + (texto || (p.hasMedia ? "[mídia]" : "")),

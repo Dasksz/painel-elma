@@ -123,9 +123,12 @@ svg{flex:none}
 .dash-card h3{margin:0 0 2px;font-family:Archivo,sans-serif;font-size:14px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .dash-card h3 small{color:var(--faint);font-weight:600;font-size:11px}
 .dash-card p{margin:3px 0;font-size:13px;color:var(--muted)}
-.bars{display:flex;align-items:flex-end;gap:8px;height:118px;margin-top:12px;padding-top:8px;border-bottom:1px solid var(--line)}
+.bars{display:flex;align-items:flex-end;gap:8px;height:138px;margin-top:12px;padding-top:8px;border-bottom:1px solid var(--line)}
 .bar-day{flex:1;display:flex;flex-direction:column;align-items:center;gap:5px;height:100%;justify-content:flex-end;min-width:0}
-.bar-pair{display:flex;align-items:flex-end;gap:3px;height:88px}
+.bar-pair{display:flex;align-items:flex-end;gap:3px;height:108px}
+.bar-col{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;height:100%}
+.bar-val{font-size:10.5px;font-weight:800;line-height:1}
+.bar-val.in{color:var(--green)} .bar-val.out{color:var(--blue)} .bar-val.zero{color:var(--faint);font-weight:600}
 .bar{width:11px;border-radius:5px 5px 0 0;min-height:2px}
 .bar.in{background:linear-gradient(180deg,#2ee06f,var(--green))}
 .bar.out{background:linear-gradient(180deg,#7db3ff,var(--blue))}
@@ -156,7 +159,7 @@ svg{flex:none}
  .kpi b{font-size:23px}
  .hbar{grid-template-columns:78px 1fr 56px}
 }
-@media(min-width:1100px){ .dash-kpis{gap:12px} .bars{height:132px} .bar-pair{height:102px} }
+@media(min-width:1100px){ .dash-kpis{gap:12px} .bars{height:152px} .bar-pair{height:122px} }
 .storage-box{margin:2px 8px 10px;padding:10px 12px;font-size:13px;line-height:1.45;border:1px solid var(--line,#ccc);border-radius:14px}
 .storage-box .row{display:flex;justify-content:space-between;gap:10px;padding:2px 0}
 .storage-box .row b{text-align:right;white-space:nowrap}
@@ -318,6 +321,8 @@ svg{flex:none}
 .btn.release{background:var(--panel);border-color:color-mix(in srgb,var(--red) 45%,var(--line));color:var(--red)}
 .btn.release:hover{background:color-mix(in srgb,var(--red) 7%,var(--panel))}
 .btn.ghost-icon{padding:8px 11px}
+.btn.resolve-mini{width:34px;height:34px;min-height:34px;padding:0;border-radius:50%;display:grid;place-items:center;color:var(--green);border:1px solid var(--line);background:transparent}
+.btn.resolve-mini:hover,.btn.resolve-mini:active{background:var(--green-soft)}
 
 .control-strip{
   display:flex;align-items:center;gap:10px;padding:9px 16px;font-size:13px;font-weight:600;
@@ -1517,6 +1522,10 @@ function renderChatHead() {
   var c = selected();
   var unread = c.unread > 0;
   var mainAction = "";
+  if (c.status === "waiting" || c.status === "unanswered") {
+    mainAction += '<button type="button" class="btn resolve-mini" id="resolveBtn" aria-label="Marcar como resolvida" title="Marcar como resolvida">' +
+      icon("check", 17) + '</button>';
+  }
   if (c.canal !== "rh" && (c.status === "waiting" || c.status === "unanswered" || c.status === "bot")) {
     mainAction = '<button type="button" class="btn take" id="takeBtn">' + icon("hand") +
       '<span class="btn-label">Assumir conversa</span></button>';
@@ -1541,6 +1550,7 @@ function renderChatHead() {
   $("toggleReadBtn").addEventListener("click", function () { toggleRead(c, true); });
   $("detailsBtn").addEventListener("click", function () { if ($("details").classList.contains("open")) navClose("details"); else { $("details").classList.add("open"); navPush("details"); } });
   var take = $("takeBtn"); if (take) take.addEventListener("click", takeOver);
+  var res = $("resolveBtn"); if (res) res.addEventListener("click", function () { markResolved(c); });
   var rel = $("releaseBtn"); if (rel) rel.addEventListener("click", function () { $("overlay").classList.add("open"); navPush("overlay"); });
 }
 
@@ -1548,7 +1558,7 @@ function renderStrip() {
   var c = selected();
   var html = "";
   if (c.canal === "rh") {
-    html = icon("phone") + "<span><b>Número do RH</b> · resposta assinada</span>";
+    html = icon("phone") + "<span><b>Número do RH</b> · resposta assinada" + (c.status === "answered" ? " · resolvida/respondida" : "") + "</span>";
     var stripRh = $("controlStrip");
     stripRh.className = "control-strip human";
     stripRh.innerHTML = html;
@@ -1872,7 +1882,7 @@ function renderAdmin(){
           else if(pendente!=null){ tempos.push(quando-pendente); pendente=null; }
         });
         var ultima=msgs[msgs.length-1];
-        if(c.status==="waiting"||c.status==="unanswered"||(ultima&&ultima.from==="client")){
+        if(c.status==="waiting"||c.status==="unanswered"){
           sem++; var q=ultima?Date.parse(ultima.sentAt):NaN;
           if(isFinite(q)&&(maisAntiga==null||q<maisAntiga)) maisAntiga=q;
         } else respondidas++;
@@ -1931,7 +1941,7 @@ function renderAdmin(){
     /* quem espera há mais tempo */
     var esperando=conversations.map(function(c){
         var msgs=msgsDe(c), ultima=msgs[msgs.length-1];
-        if(!(c.status==="waiting"||c.status==="unanswered"||(ultima&&ultima.from==="client"))) return null;
+        if(!(c.status==="waiting"||c.status==="unanswered")) return null;
         var q=ultima?Date.parse(ultima.sentAt):NaN; if(!isFinite(q)) return null;
         return {c:c, desde:q};
       }).filter(Boolean).sort(function(a,b){return a.desde-b.desde;});
@@ -1969,11 +1979,11 @@ function renderAdmin(){
         '<div class="dash-card"><h3>Mensagens por dia <small>últimos 7 dias</small></h3><div class="bars">'+
           dias.map(function(dia){
             return '<div class="bar-day"><div class="bar-pair">'+
-              '<div class="bar in" style="height:'+Math.max(2,Math.round(dia.entra/maxDia*100))+'%" title="Recebidas: '+dia.entra+'"></div>'+
-              '<div class="bar out" style="height:'+Math.max(2,Math.round(dia.sai/maxDia*100))+'%" title="Enviadas: '+dia.sai+'"></div>'+
-              '</div><span>'+esc(dia.rotulo)+'</span></div>';
+              '<div class="bar-col"><span class="bar-val in'+(dia.entra?"":" zero")+'">'+dia.entra+'</span><div class="bar in" style="height:'+Math.max(2,Math.round(dia.entra/maxDia*88))+'%" title="Recebidas: '+dia.entra+'"></div></div>'+
+              '<div class="bar-col"><span class="bar-val out'+(dia.sai?"":" zero")+'">'+dia.sai+'</span><div class="bar out" style="height:'+Math.max(2,Math.round(dia.sai/maxDia*88))+'%" title="Enviadas: '+dia.sai+'"></div></div>'+
+              '</div><span>'+esc(dia.rotulo)+' · '+(dia.entra+dia.sai)+'</span></div>';
           }).join("")+
-        '</div><div class="legend"><span><i style="background:var(--green)"></i>Recebidas</span><span><i style="background:var(--blue)"></i>Enviadas</span></div></div>'+
+        '</div><div class="legend"><span><i style="background:var(--green)"></i>Recebidas · '+dias.reduce(function(a,d){return a+d.entra;},0)+'</span><span><i style="background:var(--blue)"></i>Enviadas · '+dias.reduce(function(a,d){return a+d.sai;},0)+'</span></div></div>'+
         '<div class="dash-card"><h3>Onde estão as conversas</h3><div class="donut-wrap">'+donut+'<div class="donut-legend">'+donutLeg+'</div></div></div>'+
       '</div>'+
       '<div class="dash-row">'+
@@ -2343,6 +2353,8 @@ function openCtxMenu(c, x, y) {
     '<button type="button" class="ctx-item" data-ctx="open" role="menuitem">' + icon("openChat") + "Abrir conversa</button>" +
     '<button type="button" class="ctx-item" data-ctx="read" role="menuitem">' + icon(unread ? "mailOpen" : "mail") +
       (unread ? "Marcar como lida" : "Marcar como não lida") + "</button>" +
+    ((c.status === "waiting" || c.status === "unanswered")
+      ? '<button type="button" class="ctx-item" data-ctx="resolve" role="menuitem">' + icon("check") + "Marcar como resolvida</button>" : "") +
     '<button type="button" class="ctx-item" data-ctx="copy" role="menuitem">' + icon("copy") + "Copiar número</button>" +
     '<button type="button" class="ctx-item" data-ctx="archive" role="menuitem">' + icon("archive") +
       (hidden ? "Desarquivar conversa" : "Arquivar conversa") + "</button>";
@@ -2362,6 +2374,7 @@ function openCtxMenu(c, x, y) {
       else if (action === "read") toggleRead(convRef, false);
       else if (action === "copy") copyNumber(convRef);
       else if (action === "archive") toggleArchive(convRef);
+      else if (action === "resolve") markResolved(convRef);
     });
   });
 }
@@ -2428,6 +2441,17 @@ function toggleRead(c, fromChat) {
     if (fromChat && window.innerWidth <= 760) navClose("chat");
   }
   renderAll(true);
+}
+
+async function markResolved(c) {
+  if (!window.painelAcao) { toast("Carregando… tente de novo."); return; }
+  try { await window.painelAcao("resolve", c); }
+  catch (e) { toast(e.message); return; }
+  c.status = c.canal === "rh" ? "answered" : "closed";
+  c.unread = 0;
+  c.events.unshift({ text: "Marcada como resolvida", time: nowTime(), kind: "ok" });
+  renderAll(true);
+  toast("Conversa de " + c.name + " resolvida — saiu do sem atendimento. Mensagem nova reabre.");
 }
 
 async function takeOver() {
