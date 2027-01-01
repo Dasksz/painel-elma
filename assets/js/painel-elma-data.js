@@ -422,6 +422,11 @@
         c.recuperacao = porFone[d] || porFone["55" + d] || null;
       });
     })();
+    /* Ordem final pela atividade já mesclada (inclui otimista local
+       ainda não confirmada): recarga nunca devolve conversa recém-
+       movimentada para baixo enquanto espera o servidor. */
+    if (typeof ordenarConversasPorAtividade === "function")
+      conversations = ordenarConversasPorAtividade(conversations);
     aplicarAbaInicial();
     var visIni = scopedConversations();
     if (visIni.length && !visIni.some(function(c){return c.id===state.selectedId;})) state.selectedId = visIni[0].id;
@@ -728,6 +733,119 @@
     }catch(e){} finally{ atualizando=false; if(realtimePendente){ realtimePendente=false; agendarRecarga(); } }
   }
   setInterval(cicloRapido,180000);
+  /* Realtime aplicado direto na tela: a conversa sobe ao topo assim
+     que o evento entra, sem esperar a recarga completa (120 chamados
+     + 800 mensagens) só para reordenar. A recarga continua logo
+     depois como reconciliação (status fino, leituras, agenda). */
+  function conversaRealtime(canal, chatId){
+    var id=(canal||"elma")+"|"+chatId;
+    return conversations.filter(function(c){return c.id===id;})[0]||null;
+  }
+  function reordenarERenderizarRealtime(){
+    if(typeof ordenarConversasPorAtividade==="function")
+      conversations=ordenarConversasPorAtividade(conversations);
+    renderAll(true);
+  }
+  function aplicarRealtimeChamado(payload){
+    var r=payload&&payload.new;
+    if(!carregado||!r||!r.chat_id) return false;
+    var c=conversaRealtime(r.canal,r.chat_id);
+    if(!c) return false; /* conversa nova: a recarga monta inteira */
+    if(r.ultima_em&&c.ultimaEm&&String(r.ultima_em)<String(c.ultimaEm)) return true;
+    if(r.nome&&!/^[+\d\s()-]+$/.test(r.nome)) c.name=r.nome;
+    if(r.telefone){ c.phone=r.telefone; c.business=r.telefone; }
+    if(r.setor) c.sector=r.setor;
+    if(r.assunto!=null) c.subject=r.assunto||"";
+    c.owner=r.assumido_por||r.responsavel||c.owner;
+    c.resolvidaAte=r.resolvida_ate||""; c.reabertaAte=r.reaberta_ate||"";
+    if(r.ultima_em){
+      c.ultimaEm=r.ultima_em; c.time=dataLista(r.ultima_em);
+      c._realtimeChamadoEm=r.ultima_em;
+    }
+    if(r.ultima_mensagem!=null){
+      var pv=String(r.ultima_mensagem||"").replace(/[*_~]/g,"");
+      if(pv) c.preview=pv;
+    }
+    if(r.nao_lidas!=null) c.unread=r.nao_lidas||0;
+    c.status=c.canal==="rh"
+      ? (r.status==="waiting"?"waiting":"answered")
+      : r.assumido_email
+      ? (String(r.assumido_email).toLowerCase()===meuEmail?"human-me":"human-other")
+      : (r.status==="human"?"human-other":(r.status||c.status));
+    reordenarERenderizarRealtime();
+    badgeAviso();
+    return true;
+  }
+  function aplicarRealtimeMensagem(payload){
+    var r=payload&&payload.new;
+    if(!carregado||!r||!r.chat_id||!r.id) return false;
+    var c=conversaRealtime(r.canal,r.chat_id);
+    if(!c) return false;
+    var texto=String(r.texto||"").replace(/^\*[^*]+:\*\s*/,"");
+    var envio=r.ack>=3?"read":r.ack===2?"delivered":r.ack===1?"sent":"delivered";
+    var existente=(c.messages||[]).filter(function(m){return m.msgId===r.id;})[0];
+    if(!existente){
+      /* Confirma a otimista equivalente em vez de duplicar o balão. */
+      existente=(c.messages||[]).filter(function(m){
+        if(!m.otimista||m.from!=="human"||r.de!=="human") return false;
+        var perto=Math.abs(Date.parse(m.sentAt)-Date.parse(r.enviada_em))<10*60*1000;
+        if(!perto) return false;
+        if(r.midia_tipo) return !!m.mediaTipo||/^\[(áudio|foto|vídeo|figurinha|documento)/.test(m.text||"");
+        return String(m.text||"")===texto;
+      })[0];
+      if(existente){
+        existente.msgId=r.id; existente.envio=envio; existente.otimista=false;
+        if(r.autor) existente.author=r.autor;
+        if(r.midia_tipo) existente.mediaTipo=r.midia_tipo;
+        if(r.midia_arquivo) existente.mediaArquivo=r.midia_arquivo;
+      }
+    } else {
+      existente.envio=envio;
+      if(existente.from!=="human"&&r.de) existente.from=r.de;
+      if(r.autor&&existente.from==="human") existente.author=r.autor;
+      if(r.midia_arquivo) existente.mediaArquivo=r.midia_arquivo;
+    }
+    var nova=!existente;
+    if(nova){
+      c.messages.push({ msgId:r.id, from:r.de, author:r.autor, text:texto,
+        envio:envio, time:hora(r.enviada_em), sentAt:r.enviada_em,
+        canal:r.canal||"elma", mediaTipo:r.midia_tipo||"",
+        mediaArquivo:r.midia_arquivo||"" });
+      c.messages.sort(function(a,b){
+        return String(a.sentAt||"").localeCompare(String(b.sentAt||""));
+      });
+    }
+    var ehUltima=!c.ultimaEm||String(r.enviada_em)>=String(c.ultimaEm);
+    if(ehUltima){
+      c.ultimaEm=r.enviada_em; c.time=dataLista(r.enviada_em);
+      var pv=texto;
+      if(r.midia_tipo&&(!pv||/^\[mídia\]$/.test(pv))) pv=rotuloMidia(r.midia_tipo);
+      if(r.de!=="client") pv=(c.canal==="rh"?"RH: ":"ELMA: ")+
+        (r.autor&&String(r.texto||"").indexOf("*"+r.autor+":*")===0?r.autor+": ":"")+pv;
+      if(pv) c.preview=pv;
+      /* O evento do chamado (absoluto) e o da mensagem não dobram
+         não lidas/status: quem já aplicou o chamado manda. */
+      if(c._realtimeChamadoEm!==r.enviada_em){
+        var aberta=state.selectedId===c.id&&
+          document.getElementById("app")&&
+          document.getElementById("app").classList.contains("chat-open");
+        if(r.de==="client"){
+          if(aberta){ c.unread=0; if(typeof marcarLidaPersistente==="function") marcarLidaPersistente(c); }
+          else if(nova) c.unread=(c.unread||0)+1;
+          if(c.canal==="rh") c.status="waiting";
+          else if(c.status!=="human-me"&&c.status!=="human-other") c.status="unanswered";
+        } else {
+          c.unread=0;
+          if(c.canal==="rh") c.status="answered";
+          else if(r.de==="human") c.status="human-me";
+          else if(c.status!=="human-me"&&c.status!=="human-other") c.status="bot";
+        }
+      }
+    }
+    reordenarERenderizarRealtime();
+    detectarNovidades();
+    return true;
+  }
   /* Realtime: evento durante uma sincronização NÃO é descartado
      (era a demora mesmo com app aberto) — recarrega logo depois. */
   var realtimeTimer=null, realtimePendente=false;
@@ -737,12 +855,16 @@
       if(!meuEmail) return;
       if(atualizando){ realtimePendente=true; return; }
       carregar(true).catch(function(){});
-    },200);
+    },50);
   }
   try{
     client.channel("painel-elma-fila")
-      .on("postgres_changes",{event:"*",schema:"public",table:"elma_chamados"},agendarRecarga)
-      .on("postgres_changes",{event:"INSERT",schema:"public",table:"elma_mensagens"},agendarRecarga)
+      .on("postgres_changes",{event:"*",schema:"public",table:"elma_chamados"},function(p){
+        aplicarRealtimeChamado(p); agendarRecarga();
+      })
+      .on("postgres_changes",{event:"INSERT",schema:"public",table:"elma_mensagens"},function(p){
+        aplicarRealtimeMensagem(p); agendarRecarga();
+      })
       .subscribe();
   }catch(e){}
 

@@ -1363,14 +1363,36 @@ function sectorCls(sec){ return "sector-" + sec.toLowerCase().normalize("NFD").r
 function sectorPill(c){
   return '<span class="pill ' + sectorCls(c.sector) + '"><span class="sector-dot" style="background:' + SECTOR_COLORS[c.sector] + '"></span>' + esc(c.sector) + "</span>";
 }
+/* Atividade mais recente primeiro, sempre — não só na ordem que veio
+   do banco na recarga. Enviar pelo painel atualiza ultimaEm na hora
+   (otimista) e a conversa sobe sem esperar Realtime/sync; receber
+   idem quando a mensagem entra. Empate preserva a ordem atual. */
+function atividadeConversa(c){
+  var t = Date.parse(c.ultimaEm || "");
+  if (isFinite(t)) return t;
+  var maior = 0;
+  (c.messages || []).forEach(function(m){
+    var q = Date.parse(m.sentAt || "");
+    if (isFinite(q) && q > maior) maior = q;
+  });
+  return maior;
+}
+function ordenarConversasPorAtividade(lista){
+  return lista.map(function(c, i){ return { c: c, i: i, t: atividadeConversa(c) }; })
+    .sort(function(a, b){ return (b.t - a.t) || (a.i - b.i); })
+    .map(function(x){ return x.c; });
+}
 function scopedConversations(){
   /* Aba RH = conversas reais do número do RH (canal rh).
      Aba ELMA = número da ELMA, com sub-abas de triagem/setor. */
-  if (state.view === "rh") return conversations.filter(function(c){ return c.canal === "rh"; });
+  if (state.view === "rh") return ordenarConversasPorAtividade(
+    conversations.filter(function(c){ return c.canal === "rh"; }));
   var elma = conversations.filter(function(c){ return c.canal !== "rh"; });
-  if (state.sector === "triagem") return elma.filter(function(c){ return c.status === "waiting"; });
-  if (state.sector !== "all") return elma.filter(function(c){ return c.sector === state.sector; });
-  return elma;
+  if (state.sector === "triagem") return ordenarConversasPorAtividade(
+    elma.filter(function(c){ return c.status === "waiting"; }));
+  if (state.sector !== "all") return ordenarConversasPorAtividade(
+    elma.filter(function(c){ return c.sector === state.sector; }));
+  return ordenarConversasPorAtividade(elma);
 }
 
 var FILTERS = [
@@ -1500,7 +1522,7 @@ function visibleConversations() {
   /* Recuperação lista as tentativas (inclusive antigas, sem conversa
      recente), ignorando a sub-aba de setor selecionada. */
   var base = state.filter.indexOf("rec") === 0 && window.recuperacaoConversas
-    ? window.recuperacaoConversas : scopedConversations();
+    ? ordenarConversasPorAtividade(window.recuperacaoConversas) : scopedConversations();
   return base.filter(function (c) {
     if (!matchesFilter(c, state.filter)) return false;
     if (!q) return true;
@@ -3501,6 +3523,25 @@ async function gravarAudio() {
     if (Date.now() - gravInicio >= 300000 && gravador) pararGravacao();
   }, 250);
 }
+/* Envio otimista já conta como atividade: ultimaEm/preview/status
+   atualizam e a conversa sobe ao topo no mesmo render, antes de
+   qualquer resposta do servidor/Realtime. Se falhar, status e não
+   lidas voltam (a conversa continua no topo com o balão falhado). */
+function registrarEnvioOtimista(c, msg, preview) {
+  var anterior = { status: c.status, unread: c.unread };
+  c.ultimaEm = msg.sentAt;
+  c.preview = preview;
+  c.time = nowTime();
+  c.unread = 0;
+  c.status = c.canal === "rh" ? "answered" : "human-me";
+  conversations = ordenarConversasPorAtividade(conversations);
+  return anterior;
+}
+function desfazerStatusEnvioOtimista(c, anterior) {
+  if (!anterior) return;
+  c.status = anterior.status;
+  c.unread = anterior.unread;
+}
 async function enviarAnexo() {
   if (!anexoAtual || !window.painelMidiaEnviar) { toast("Carregando… tente de novo."); return; }
   var c = selected(), btn = $("attachSend");
@@ -3509,7 +3550,8 @@ async function enviarAnexo() {
   var rotulo = anexoAtual.blob.type.indexOf("audio/") === 0 || anexoAtual.blob.type.indexOf("image/") === 0 || anexoAtual.blob.type.indexOf("video/") === 0
     ? rotuloMidia(anexoAtual.blob.type, anexoAtual.filename) : "[documento: " + anexoAtual.filename + "]";
   var msg = { from: "human", author: "Daniel César", text: caption || rotulo, time: nowTime(), sentAt: new Date().toISOString(), envio: "sending", otimista: true };
-  c.messages.push(msg); c.preview = caption || rotulo; c.time = nowTime();
+  c.messages.push(msg);
+  var statusAnteriorMidia = registrarEnvioOtimista(c, msg, caption || rotulo);
   /* Enviar sempre mostra o balão novo, mesmo se estava lendo acima. */
   forcarFimProximaRender = true; mensagensGrudadoFim = true;
   renderAll(true);
@@ -3521,6 +3563,7 @@ async function enviarAnexo() {
     toast("Mídia enviada.");
   } catch (e) {
     msg.envio = "failed";
+    desfazerStatusEnvioOtimista(c, statusAnteriorMidia);
     toast(e.message);
   }
   btn.disabled = false; btn.textContent = "Enviar";
@@ -3536,7 +3579,7 @@ async function sendMessage() {
   var citada = (replyToConvId === c.id) ? replyToMsg : null;
   var msg = { from: "human", author: "Daniel César", text: text, time: nowTime(), sentAt: new Date().toISOString(), envio: "sending", otimista: true, quoted: citada ? { author: citada.author || c.name, text: msgTextoCopia(citada) } : null };
   c.messages.push(msg);
-  c.preview = text; c.time = nowTime();
+  var statusAnterior = registrarEnvioOtimista(c, msg, text);
   delete rascunhosComposer[c.id];
   input.value = ""; input.style.height = "auto";
   autoReturnSeconds = autoReturnMinutes * 60;
@@ -3552,6 +3595,7 @@ async function sendMessage() {
     msg.envio = "sent";
   } catch (e) {
     msg.envio = "failed";
+    desfazerStatusEnvioOtimista(c, statusAnterior);
     /* Envio falhou: o texto volta como rascunho, não se perde. */
     if (!rascunhosComposer[c.id]) rascunhosComposer[c.id] = text;
     toast(e.message);
@@ -3574,9 +3618,10 @@ $("simulateBtn").addEventListener("click", function () {
   simIndex++;
   var c = conv(s.id);
   if (!c) { toast("Nenhuma conversa carregada para simular."); return; }
-  c.messages.push({ from: "client", text: s.text, time: nowTime() });
+  c.messages.push({ from: "client", text: s.text, time: nowTime(), sentAt: new Date().toISOString() });
   c.preview = s.text;
   c.time = nowTime();
+  c.ultimaEm = new Date().toISOString();
   if (c.status === "closed") {
     c.status = "bot"; c.owner = "ELMA";
     c.events.unshift({ text: "Cliente chamou de novo · chamado reaberto", time: nowTime(), kind: "hot" });
@@ -3872,7 +3917,7 @@ fillSignupSectors();
 renderAll(false);
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/js/painel-elma-data.js?v=20270101sync"></script>
+<script src="assets/js/painel-elma-data.js?v=20270101topo"></script>
 <script>
 if ("serviceWorker" in navigator) {
   /* Atualização forçada: nunca ficar preso numa versão antiga em cache.
