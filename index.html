@@ -349,6 +349,16 @@ svg{flex:none}
 .msg{max-width:min(640px,78%);padding:9px 12px 7px;border-radius:14px;position:relative;
   box-shadow:0 1px 2px rgba(11,35,64,.13);font-size:14.5px}
 .msg p{margin:0;white-space:pre-wrap;word-break:break-word}
+.msg{-webkit-touch-callout:none}
+@media (hover:none){.msg{-webkit-user-select:none;user-select:none}
+.msg.text-selecting,.msg.text-selecting p{-webkit-user-select:text;user-select:text}}
+@media (hover:hover) and (pointer:fine){.msg p{-webkit-user-select:text;user-select:text;cursor:text}}
+.msg-chevron{position:absolute;top:2px;right:4px;width:26px;height:22px;border:0;border-radius:8px;
+  background:color-mix(in srgb,var(--panel) 60%,transparent);color:var(--muted);font-size:15px;line-height:1;
+  cursor:pointer;opacity:0;pointer-events:none;transition:opacity .12s;padding:0}
+@media (hover:hover) and (pointer:fine){.msg:hover .msg-chevron,.msg:focus-within .msg-chevron{opacity:.9;pointer-events:auto}}
+body.fwd-selecting .msg-chevron{display:none}
+.msg.pressing{outline:2px solid #16a34a;outline-offset:1px}
 .msg .author{font-size:11.5px;font-weight:800;letter-spacing:.02em;margin-bottom:3px;display:flex;gap:6px;align-items:center}
 .msg .meta{display:flex;justify-content:flex-end;gap:4px;align-items:center;
   font-family:"IBM Plex Mono",monospace;font-size:10.5px;color:var(--muted);margin-top:4px}
@@ -1019,7 +1029,7 @@ body.single-tab .bottom-nav,body.single-tab .view-switch{display:none!important}
     <header class="chat-head" id="chatHead"></header>
     <div class="control-strip" id="controlStrip"></div>
     <div class="messages" id="messages" aria-live="polite"></div>
-    <div class="fwd-bar" id="fwdBar"><span id="fwdCount">0 selecionadas</span><span class="spacer"></span><button type="button" class="fwd-cancel" id="fwdCancel">Cancelar</button><button type="button" class="fwd-go" id="fwdGo">Encaminhar</button></div>
+    <div class="fwd-bar" id="fwdBar"><span id="fwdCount">0 selecionadas</span><span class="spacer"></span><button type="button" class="fwd-cancel" id="fwdCancel">Cancelar</button><button type="button" class="fwd-cancel" id="fwdCopySel">Copiar</button><button type="button" class="fwd-go" id="fwdGo">Encaminhar</button></div>
     <div class="composer-zone" id="composerZone"></div>
   </main>
 
@@ -1247,6 +1257,7 @@ body.single-tab .bottom-nav,body.single-tab .view-switch{display:none!important}
   </div>
 </div>
 <div class="ctx-menu" id="ctxMenu" role="menu" aria-label="Ações da conversa"></div>
+<div class="ctx-menu" id="msgMenu" role="menu" aria-label="Ações da mensagem"></div>
 <div class="toast" id="toast" role="status"></div>
 
 <script>
@@ -1705,10 +1716,12 @@ function fwdAtualizaBarra() {
   var n = Object.keys(fwdSelected).length;
   $("fwdCount").textContent = n + (n === 1 ? " selecionada" : " selecionadas");
   $("fwdGo").disabled = !n;
+  var fc = $("fwdCopySel"); if (fc) { fc.disabled = !n; fc.style.opacity = n ? "1" : ".5"; }
   $("fwdGo").style.opacity = n ? "1" : ".5";
 }
-function startForwardSelect() {
+function startForwardSelect(preIdx) {
   fwdSelecting = true; fwdSelected = {};
+  if (preIdx !== undefined && preIdx !== null) fwdSelected[preIdx] = true;
   document.body.classList.add("fwd-selecting");
   $("fwdBar").classList.add("open");
   renderMessages(); fwdAtualizaBarra();
@@ -1744,6 +1757,116 @@ document.addEventListener("click", function (e) {
   var chk = el.querySelector(".fwd-check"); if (chk) chk.textContent = fwdSelected[i] ? "✓" : "";
   fwdAtualizaBarra();
 });
+/* Menu da mensagem (padrão WhatsApp): segurar no celular, setinha no
+   hover ou botão direito no PC. Copiar mensagem inteira, selecionar
+   texto (palavra/trecho, com as alças nativas) ou selecionar mensagens
+   para copiar/encaminhar. No PC o texto já é selecionável com o mouse. */
+var msgMenuIdx = null;
+function msgTextoCopia(m) {
+  return (m.mediaTipo ? rotuloMidia(m.mediaTipo, m.mediaArquivo) + (m.text ? " " + m.text : "") : (m.text || "[mídia]"));
+}
+function copiarTextoPainel(texto, okMsg) {
+  function done() { toast(okMsg || "Copiado."); }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(texto).then(done, function () { fallbackCopy(texto); done(); });
+  } else { fallbackCopy(texto); done(); }
+}
+function hideMsgMenu() {
+  $("msgMenu").classList.remove("open");
+  if (!$("ctxMenu").classList.contains("open")) $("ctxBackdrop").classList.remove("open");
+  msgMenuIdx = null;
+}
+function openMsgMenu(idx, x, y) {
+  var msgs = fwdMsgsOrdenadas(), m = msgs[idx];
+  if (!m) return;
+  msgMenuIdx = idx;
+  var temTexto = !!(m.text && String(m.text).trim());
+  $("msgMenu").innerHTML =
+    '<button type="button" class="ctx-item" data-msg-act="copy" role="menuitem">' + icon("copy") + "Copiar</button>" +
+    (temTexto ? '<button type="button" class="ctx-item" data-msg-act="text" role="menuitem">' + icon("check") + "Selecionar texto</button>" : "") +
+    '<button type="button" class="ctx-item" data-msg-act="select" role="menuitem">' + icon("check") + "Selecionar mensagens</button>" +
+    '<button type="button" class="ctx-item" data-msg-act="forward" role="menuitem">' + icon("forward") + "Encaminhar</button>";
+  var menu = $("msgMenu");
+  $("ctxBackdrop").classList.add("open");
+  menu.classList.add("open");
+  var w = menu.offsetWidth, h = menu.offsetHeight;
+  menu.style.left = Math.max(12, Math.min(x, window.innerWidth - w - 12)) + "px";
+  menu.style.top = Math.max(12, Math.min(y, window.innerHeight - h - 12)) + "px";
+  navPush("msgctx");
+  Array.prototype.forEach.call(menu.querySelectorAll("[data-msg-act]"), function (btn) {
+    btn.addEventListener("click", function () {
+      var act = btn.getAttribute("data-msg-act"), i = msgMenuIdx;
+      navClose("msgctx");
+      if (i === null) return;
+      var mm = fwdMsgsOrdenadas()[i];
+      if (act === "copy") copiarTextoPainel(msgTextoCopia(mm), "Mensagem copiada.");
+      else if (act === "text") selecionarTextoMensagem(i);
+      else if (act === "select") startForwardSelect(i);
+      else if (act === "forward") { startForwardSelect(i); $("fwdGo").click(); }
+    });
+  });
+}
+function selecionarTextoMensagem(idx) {
+  var el = $("messages").querySelector('[data-fwd-idx="' + idx + '"]');
+  if (!el) return;
+  var p = el.querySelector("p");
+  if (!p) return;
+  el.classList.add("text-selecting");
+  try {
+    var range = document.createRange();
+    range.selectNodeContents(p);
+    var sel = window.getSelection();
+    sel.removeAllRanges(); sel.addRange(range);
+    toast("Ajuste as alças e copie a palavra ou o trecho.");
+  } catch (e) { copiarTextoPainel(p.textContent, "Mensagem copiada."); }
+}
+/* segurar (celular) / botão direito (PC) / setinha (hover no PC) */
+(function () {
+  var box = $("messages"), timer = null, startX = 0, startY = 0, pressEl = null, suppressClick = false;
+  function clearPress() {
+    if (timer) { clearTimeout(timer); timer = null; }
+    if (pressEl) pressEl.classList.remove("pressing");
+    pressEl = null;
+  }
+  box.addEventListener("pointerdown", function (e) {
+    if (fwdSelecting || e.pointerType === "mouse") return;
+    if (e.target.closest && e.target.closest("button,audio,video,a,input,textarea")) return;
+    var el = e.target.closest ? e.target.closest("[data-fwd-idx]") : null;
+    if (!el) return;
+    startX = e.clientX; startY = e.clientY; pressEl = el;
+    timer = setTimeout(function () {
+      timer = null; suppressClick = true;
+      el.classList.add("pressing");
+      if (navigator.vibrate) navigator.vibrate(15);
+      openMsgMenu(Number(el.getAttribute("data-fwd-idx")), startX, startY);
+      setTimeout(function () { suppressClick = false; }, 700);
+      setTimeout(function () { el.classList.remove("pressing"); }, 350);
+    }, 500);
+  });
+  box.addEventListener("pointermove", function (e) {
+    if (timer && (Math.abs(e.clientX - startX) > 10 || Math.abs(e.clientY - startY) > 10)) clearPress();
+  }, { passive: true });
+  ["pointerup", "pointercancel", "pointerleave"].forEach(function (ev) {
+    box.addEventListener(ev, function () { if (timer) clearPress(); });
+  });
+  box.addEventListener("click", function (e) {
+    if (suppressClick) { suppressClick = false; e.preventDefault(); e.stopPropagation(); return; }
+    var chev = e.target.closest ? e.target.closest("[data-msg-menu]") : null;
+    if (chev) {
+      e.stopPropagation();
+      var r = chev.getBoundingClientRect();
+      openMsgMenu(Number(chev.getAttribute("data-msg-menu")), r.left, r.bottom + 4);
+    }
+  }, true);
+  box.addEventListener("contextmenu", function (e) {
+    var el = e.target.closest ? e.target.closest("[data-fwd-idx]") : null;
+    if (!el || fwdSelecting) return;
+    var selTxt = window.getSelection ? String(window.getSelection()) : "";
+    if (selTxt.trim()) return; /* texto selecionado: menu nativo copia a palavra/trecho */
+    e.preventDefault();
+    openMsgMenu(Number(el.getAttribute("data-fwd-idx")), e.clientX, e.clientY);
+  });
+})();
 function renderMessages() {
   var boxAntes = $("messages");
   var grudado = forcarFimProximaRender || mensagensGrudadoFim ||
@@ -1770,7 +1893,7 @@ function renderMessages() {
       : "");
     var meta = '<div class="meta">' + esc(m.time) + (m.from === "client" ? "" : ticks(m)) + "</div>";
     var sel = fwdSelected[mi] ? " fwd-sel" : "";
-    return chip + '<div class="msg ' + m.from + sel + '" data-fwd-idx="' + mi + '"><span class="fwd-check">' + (fwdSelected[mi] ? "✓" : "") + "</span>" + author + body + meta + "</div>";
+    return chip + '<div class="msg ' + m.from + sel + '" data-fwd-idx="' + mi + '"><span class="fwd-check">' + (fwdSelected[mi] ? "✓" : "") + '</span><button type="button" class="msg-chevron" data-msg-menu="' + mi + '" aria-label="Ações da mensagem" title="Ações da mensagem">⌄</button>' + author + body + meta + "</div>";
   }).join("") || '<div class="day-chip">Sem mensagens sincronizadas</div>';
   if (grudado) { rolarMensagensFim(); agendarRolarFim(); }
   if (window.carregarMidiasPainel) window.carregarMidiasPainel();
@@ -2433,6 +2556,7 @@ function navPush(layer) {
 function closeLayer(layer) {
   if (layer === "chat") app.classList.remove("chat-open");
   else if (layer === "ctx") hideCtxMenu();
+  else if (layer === "msgctx") hideMsgMenu();
   else if (layer === "settings") closeSettingsMenu();
   else if (layer === "admin") $("adminOverlay").classList.remove("open");
   else if (layer === "overlay") $("overlay").classList.remove("open");
@@ -2449,6 +2573,7 @@ function navClose(layer) {
 function layerOpen(layer) {
   if (layer === "chat") return app.classList.contains("chat-open");
   if (layer === "ctx") return $("ctxMenu").classList.contains("open");
+  if (layer === "msgctx") return $("msgMenu").classList.contains("open");
   if (layer === "settings") return $("settingsMenu").classList.contains("open");
   if (layer === "admin") return $("adminOverlay").classList.contains("open");
   if (layer === "overlay") return $("overlay").classList.contains("open");
@@ -2534,7 +2659,7 @@ function toggleArchive(c) {
   }
   renderAll(false);
 }
-$("ctxBackdrop").addEventListener("click", function(){ navClose("ctx"); });
+$("ctxBackdrop").addEventListener("click", function(){ if ($("msgMenu").classList.contains("open")) navClose("msgctx"); else navClose("ctx"); });
 window.addEventListener("resize", function(){ if (ctxConv) navClose("ctx"); });
 
 /* ---------- Ações ---------- */
@@ -2843,6 +2968,12 @@ Array.prototype.forEach.call(document.querySelectorAll("[data-settings-tab]"), f
 });
 $("adminClose").addEventListener("click", function(){ navClose("admin"); });
 $("fwdCancel").addEventListener("click", stopForwardSelect);
+$("fwdCopySel").addEventListener("click", function () {
+  var msgs = fwdMsgsOrdenadas();
+  var linhas = Object.keys(fwdSelected).map(Number).sort(function (a, b) { return a - b; })
+    .map(function (i) { return msgs[i] ? msgTextoCopia(msgs[i]) : ""; }).filter(Boolean);
+  if (linhas.length) copiarTextoPainel(linhas.join("\n"), linhas.length === 1 ? "Mensagem copiada." : "Mensagens copiadas.");
+});
 $("fwdGo").addEventListener("click", function () {
   if (!Object.keys(fwdSelected).length) return;
   $("fwdQuestion").value = ""; fwdAtualizaPreview();
