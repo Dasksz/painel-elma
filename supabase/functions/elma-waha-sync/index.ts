@@ -240,7 +240,7 @@ async function sincronizarCanal(
   // Quem assumiu pelo painel não é sobrescrito pela sincronização;
   // pausa vencida (sem atividade) devolve a conversa automaticamente.
   const { data: existentes } = await supabase.from("elma_chamados")
-    .select("chat_id,assumido_por,assumido_email,ultima_atividade_humano,telefone,nome,ultima_em,status,ultima_mensagem,setor,resolvida_ate,reaberta_ate")
+    .select("chat_id,assumido_por,assumido_email,ultima_atividade_humano,telefone,nome,ultima_em,status,ultima_mensagem,setor,resolvida_ate,reaberta_ate,historico_sincronizado_em")
     .eq("canal", canal.nome);
   const assumidos = new Map((existentes ?? []).map((c: any) => [c.chat_id, c]));
   const { data: cfgRetorno } = await supabase.from("elma_config")
@@ -317,12 +317,21 @@ async function sincronizarCanal(
     sincronizados++;
     // Incremental: sem mensagem nova desde a última sincronização,
     // não busca o histórico de novo (era o custo maior do ciclo).
+    // Exceções que reconciliam buracos (Marcelo, 01/01: a pergunta do
+    // Assistente RH existia no WAHA e não no painel): conversa ainda
+    // sem histórico buscado (criada pelo webhook já com a última
+    // mensagem igual à do WAHA) e conversa ativa nos últimos 15 min
+    // (webhook pode ter perdido uma enviada externa e a resposta do
+    // cliente igualado a última mensagem no banco).
     const tsNovo = last.timestamp ? last.timestamp * 1000 : 0;
     const tsBanco = atual?.ultima_em ? new Date(atual.ultima_em).getTime() : 0;
-    if (atual && tsNovo && tsNovo <= tsBanco) continue;
+    const recente = tsNovo && Date.now() - tsNovo < 15 * 60000;
+    if (atual && tsNovo && tsNovo <= tsBanco &&
+        atual.historico_sincronizado_em && !recente) continue;
+    const reconciliando = !!(atual && tsNovo && tsNovo <= tsBanco);
 
     const mres = await fetch(
-      `${canal.base}/api/default/chats/${encodeURIComponent(chatId)}/messages?limit=20&downloadMedia=true`,
+      `${canal.base}/api/default/chats/${encodeURIComponent(chatId)}/messages?limit=20&downloadMedia=${reconciliando ? "false" : "true"}`,
       { headers },
     );
     if (!mres.ok) continue;
@@ -340,12 +349,27 @@ async function sincronizarCanal(
         de: m.fromMe ? canal.nome : "client",
         autor: m.fromMe ? canal.rotulo : "",
         texto: m.body ?? "",
+        ack: Number(m.ack ?? 0),
         midia_tipo: m.hasMedia ? (m.media?.mimetype ?? "") : "",
         midia_arquivo: arquivo,
         enviada_em: m.timestamp ? new Date(m.timestamp * 1000).toISOString() : null,
       };
     });
     if (rows.length) {
+      // Reconciliação não apaga o que o painel já sabe: mensagem de
+      // humano continua do humano (o WAHA só diz fromMe), ack nunca
+      // regride e arquivo de mídia já conhecido não some.
+      const { data: jaTem } = await supabase.from("elma_mensagens")
+        .select("id,de,autor,ack,midia_arquivo")
+        .eq("canal", canal.nome).in("id", rows.map((r: any) => r.id));
+      const porId = new Map((jaTem ?? []).map((r: any) => [String(r.id), r]));
+      for (const r of rows) {
+        const antes = porId.get(r.id);
+        if (!antes) continue;
+        if (antes.de === "human") { r.de = "human"; r.autor = antes.autor; }
+        r.ack = Math.max(r.ack, Number(antes.ack ?? 0));
+        if (!r.midia_arquivo) r.midia_arquivo = antes.midia_arquivo ?? "";
+      }
       await supabase.from("elma_mensagens").upsert(rows, { onConflict: "canal,id" });
       // Mensagem enviada pelo painel pode ter entrado com id temporário;
       // quando a cópia real do WAHA chega, a temporária sai (sem duplicar).
@@ -362,6 +386,11 @@ async function sincronizarCanal(
         }
       }
     }
+    // Histórico buscado com sucesso: marca para o incremental voltar
+    // a pular esta conversa fora da janela de reconciliação.
+    await supabase.from("elma_chamados")
+      .update({ historico_sincronizado_em: new Date().toISOString() })
+      .eq("canal", canal.nome).eq("chat_id", chatId);
    }
   }
   await Promise.all(Array.from({ length: 8 }, trabalhador));
@@ -518,7 +547,12 @@ async function acaoPainel(
       .select("id").eq("canal", canalNome).eq("chat_id", chatId)
       .eq("id", String(body.reply_to)).maybeSingle();
     if (!citada) return json({ error: "mensagem citada não encontrada nesta conversa" }, 400);
-    replyTo = citada.id;
+    /* Id gravado pode vir na forma @lid; para citar na conversa @c.us
+       o WAHA espera o id serializado com o chat de destino. */
+    const partes = citada.id.split("_");
+    replyTo = partes.length >= 3 && partes[1].endsWith("@lid") && chatId.endsWith("@c.us")
+      ? [partes[0], chatId, partes.slice(2).join("_")].join("_")
+      : citada.id;
   }
 
   if (body.action === "release" && canalNome === "rh") return json({ ok: true, canal: canalNome });

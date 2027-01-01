@@ -49,6 +49,7 @@ try {
 }
 *{box-sizing:border-box}
 html,body{height:100%}
+html{background:var(--bg);color-scheme:light dark}
 body{
   margin:0; background:var(--bg); color:var(--ink);
   font-family:"Public Sans",system-ui,sans-serif; font-size:15px; line-height:1.45;
@@ -460,6 +461,16 @@ body.fwd-selecting .fwd-check{display:inline-flex}
 
 /* ---------- Modal / toast ---------- */
 .overlay{position:fixed;inset:0;background:rgba(6,17,30,.55);display:none;place-items:center;padding:18px;z-index:50}
+.attach-menu-overlay{place-items:end center;padding:0;background:rgba(3,10,20,.62)}
+.attach-sheet{width:min(560px,100%);background:var(--panel);color:var(--ink);border:1px solid var(--line);border-bottom:0;border-radius:20px 20px 0 0;padding:14px 14px calc(14px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));box-shadow:var(--shadow)}
+.attach-sheet h2{margin:2px 4px 12px;font-size:16px}
+.attach-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.attach-opt{display:flex;align-items:center;gap:12px;text-align:left;background:var(--panel-2);border:1px solid var(--line);border-radius:14px;padding:14px;color:var(--ink);min-height:64px}
+.attach-opt:active{transform:scale(.98)}
+.attach-opt .ic{width:42px;height:42px;flex:none;display:grid;place-items:center;border-radius:50%;background:var(--green-soft);color:var(--green)}
+.attach-opt b{display:block;font-size:14.5px}
+.attach-opt small{display:block;color:var(--muted);font-size:12px;margin-top:1px}
+.attach-cancel{width:100%;margin-top:10px;background:transparent;border:1px solid var(--line);border-radius:12px;padding:12px;color:var(--ink)}
 .overlay.open{display:grid}
 .modal{background:var(--panel);border-radius:20px;box-shadow:var(--shadow);max-width:480px;width:100%;padding:24px}
 .modal h2{font-family:Archivo,sans-serif;margin:0 0 8px;font-size:20px}
@@ -1275,6 +1286,22 @@ body.single-tab .bottom-nav,body.single-tab .view-switch{display:none!important}
     </div>
   </div>
 </div>
+<div class="overlay attach-menu-overlay" id="attachMenuOverlay" role="dialog" aria-modal="true" aria-labelledby="attachMenuTitle" style="z-index:98">
+  <div class="attach-sheet">
+    <h2 id="attachMenuTitle">Anexar</h2>
+    <div class="attach-grid">
+      <button type="button" class="attach-opt" data-attach-opt="camera"><span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="14" r="3.5"/></svg></span><span><b>Câmera</b><small>Tirar foto agora</small></span></button>
+      <button type="button" class="attach-opt" data-attach-opt="midia"><span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="m5 19 5-5 3 3 3-3 3 3"/></svg></span><span><b>Fotos e vídeos</b><small>Da galeria</small></span></button>
+      <button type="button" class="attach-opt" data-attach-opt="documento"><span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h8l4 4v16H6z"/><path d="M14 2v4h4M9 13h6M9 17h6"/></svg></span><span><b>Documento</b><small>PDF e arquivos · até 10 MB</small></span></button>
+      <button type="button" class="attach-opt" data-attach-opt="audio"><span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg></span><span><b>Áudio</b><small>Arquivo de áudio</small></span></button>
+    </div>
+    <button type="button" class="attach-cancel" id="attachMenuCancel">Cancelar</button>
+    <input type="file" id="attachCameraInput" hidden accept="image/*" capture="environment">
+    <input type="file" id="attachMidiaInput" hidden accept="image/*,video/*">
+    <input type="file" id="attachDocInput" hidden accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/plain,text/csv,application/zip">
+    <input type="file" id="attachAudioInput" hidden accept="audio/*">
+  </div>
+</div>
 <div class="overlay" id="attachOverlay" role="dialog" aria-modal="true" aria-labelledby="attachTitle" style="z-index:98">
   <div class="modal">
     <h2 id="attachTitle">Enviar mídia</h2>
@@ -2059,7 +2086,12 @@ function selecionarTextoMensagem(idx) {
 })();
 var replyToMsg = null, replyToConvId = null;
 function citarMensagem(idx) {
-  var m = fwdMsgsOrdenadas()[idx];
+  var msgs = fwdMsgsOrdenadas();
+  /* Resolve pelo id estável do balão tocado: índice pode estar velho
+     após sync/backfill que inseriu ou removeu mensagens da lista. */
+  var el = $("messages").querySelector('[data-fwd-idx="' + idx + '"]');
+  var idBalao = el ? el.getAttribute("data-msg-id") : null;
+  var m = (idBalao && msgs.filter(function (x) { return x.msgId === idBalao; })[0]) || msgs[idx];
   if (!m || !m.msgId) { toast("Esta mensagem ainda não pode ser citada."); return; }
   replyToMsg = m; replyToConvId = selected().id;
   renderComposer();
@@ -2096,6 +2128,8 @@ function atualizarBolhaRender(node, html) {
   var midiaMudou = false;
   node.className = novo.className;
   if (novo.hasAttribute("data-fwd-idx")) node.setAttribute("data-fwd-idx", novo.getAttribute("data-fwd-idx"));
+  if (novo.hasAttribute("data-msg-id")) node.setAttribute("data-msg-id", novo.getAttribute("data-msg-id"));
+  else node.removeAttribute("data-msg-id");
   function filho(el, seletor) { return el.querySelector(":scope > " + seletor); }
   function sincronizar(seletor) {
     var atual = filho(node, seletor), desejado = filho(novo, seletor);
@@ -2182,7 +2216,7 @@ function renderMessages() {
     var meta = '<div class="meta">' + esc(m.time) + (m.from === "client" ? "" : ticks(m)) + "</div>";
     var sel = fwdSelected[mi] ? " fwd-sel" : "";
     itens.push({ key: chaveMensagemRender(m, mi), msg: m,
-      html: '<div class="msg ' + m.from + sel + '" data-fwd-idx="' + mi + '"><span class="fwd-check">' + (fwdSelected[mi] ? "✓" : "") + '</span><button type="button" class="msg-chevron" data-msg-menu="' + mi + '" aria-label="Ações da mensagem" title="Ações da mensagem">⌄</button>' + author + quotedHtml(m) + body + meta + "</div>" });
+      html: '<div class="msg ' + m.from + sel + '" data-fwd-idx="' + mi + '"' + (m.msgId ? ' data-msg-id="' + esc(m.msgId) + '"' : "") + '><span class="fwd-check">' + (fwdSelected[mi] ? "✓" : "") + '</span><button type="button" class="msg-chevron" data-msg-menu="' + mi + '" aria-label="Ações da mensagem" title="Ações da mensagem">⌄</button>' + author + quotedHtml(m) + body + meta + "</div>" });
   });
   if (!itens.length) {
     itens = [{ key: "vazio", html: '<div class="day-chip">Sem mensagens sincronizadas</div>' }];
@@ -2408,7 +2442,6 @@ function renderComposer() {
         '<textarea id="composerInput" rows="1" placeholder="Mensagem" aria-label="Escrever resposta"></textarea>' +
         '<button type="button" class="icon-btn" id="micBtn" aria-label="Gravar áudio" title="Gravar áudio">' + icon("mic", 20) + "</button>" +
         '<button type="button" class="send-btn" id="sendBtn" aria-label="Enviar mensagem" hidden>' + icon("send", 20) + "</button>" +
-        '<input type="file" id="attachInput" hidden accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip">' +
       "</div>";
     composerRenderCache = { assinatura: assinatura, quickAssinatura: quickAssinatura, citacaoAssinatura: citacaoAssinatura };
     delete ultimoHtmlRender.composerZone;
@@ -2438,12 +2471,7 @@ function renderComposer() {
       try { input.setSelectionRange(focoComposer.inicio, focoComposer.fim); } catch (e) {}
     }
     $("sendBtn").addEventListener("click", sendMessage);
-    $("attachBtn").addEventListener("click", function () { $("attachInput").click(); });
-    $("attachInput").addEventListener("change", function (e) {
-      var f = e.target.files && e.target.files[0];
-      e.target.value = "";
-      if (f) abrirAnexo(f, f.name);
-    });
+    $("attachBtn").addEventListener("click", abrirMenuAnexo);
     $("micBtn").addEventListener("click", gravarAudio);
     ligarQuickComposer(zone, input);
     return true;
@@ -3104,6 +3132,7 @@ function closeLayer(layer) {
   else if (layer === "fwd") $("fwdOverlay").classList.remove("open");
   else if (layer === "fwdselect") stopForwardSelect();
   else if (layer === "attach") $("attachOverlay").classList.remove("open");
+  else if (layer === "attachmenu") $("attachMenuOverlay").classList.remove("open");
 }
 function navClose(layer) {
   /* fecha a camada; a entrada no histórico vira obsoleta e o popstate pula ela */
@@ -3122,6 +3151,7 @@ function layerOpen(layer) {
   if (layer === "fwd") return $("fwdOverlay").classList.contains("open");
   if (layer === "fwdselect") return fwdSelecting;
   if (layer === "attach") return $("attachOverlay").classList.contains("open");
+  if (layer === "attachmenu") return $("attachMenuOverlay").classList.contains("open");
   return false;
 }
 window.addEventListener("popstate", function () {
@@ -3637,6 +3667,32 @@ $("fwdShare").addEventListener("click", async function () {
   try { await navigator.clipboard.writeText(texto); toast("Copiado."); }
   catch (e) { toast("Compartilhar não disponível neste aparelho."); }
 });
+function abrirMenuAnexo() {
+  $("attachMenuOverlay").classList.add("open");
+  navPush("attachmenu");
+}
+(function () {
+  var inputs = { camera: "attachCameraInput", midia: "attachMidiaInput",
+                 documento: "attachDocInput", audio: "attachAudioInput" };
+  Array.prototype.forEach.call(document.querySelectorAll("[data-attach-opt]"), function (btn) {
+    btn.addEventListener("click", function () {
+      var input = $(inputs[btn.getAttribute("data-attach-opt")]);
+      navClose("attachmenu");
+      if (input) input.click();
+    });
+  });
+  Object.keys(inputs).forEach(function (k) {
+    $(inputs[k]).addEventListener("change", function (e) {
+      var f = e.target.files && e.target.files[0];
+      e.target.value = "";
+      if (f) abrirAnexo(f, f.name);
+    });
+  });
+  $("attachMenuCancel").addEventListener("click", function () { navClose("attachmenu"); });
+  $("attachMenuOverlay").addEventListener("click", function (e) {
+    if (e.target === this) navClose("attachmenu");
+  });
+})();
 $("attachCancel").addEventListener("click", function () { navClose("attach"); anexoAtual = null; });
 $("attachSend").addEventListener("click", enviarAnexo);
 $("adminOverlay").addEventListener("click", function(e){ if (e.target === $("adminOverlay")) navClose("admin"); });
