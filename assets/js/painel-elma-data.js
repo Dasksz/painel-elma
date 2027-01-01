@@ -153,7 +153,7 @@
     (mensagens.data || []).slice().reverse().forEach(function (m) {
       var chave = (m.canal || "elma") + "|" + m.chat_id;
       (porChat[chave] = porChat[chave] || []).push({
-        msgId: m.id, from: m.de, author: m.autor, text: m.texto, time: hora(m.enviada_em),
+        msgId: m.id, from: m.de, author: m.autor, text: String(m.texto||"").replace(/^\*[^*]+:\*\s*/,""), envio: m.ack>=3?"read":m.ack===2?"delivered":m.ack===1?"sent":"delivered", time: hora(m.enviada_em),
         sentAt: m.enviada_em, canal: m.canal || "elma",
         mediaTipo: m.midia_tipo || "", mediaArquivo: m.midia_arquivo || "" });
     });

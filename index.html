@@ -305,7 +305,7 @@ svg{flex:none}
 .msg.system{align-self:center;background:color-mix(in srgb,var(--panel) 88%,transparent);
   color:var(--muted);font-size:12.5px;font-weight:600;text-align:center;border-radius:999px;
   padding:6px 14px;max-width:92%;box-shadow:none;border:1px solid var(--line)}
-.ticks{color:var(--blue);display:inline-flex}
+.ticks{color:var(--blue);display:inline-flex}.ticks.grey{color:var(--muted)}.ticks.sending{color:var(--muted);font-size:12px}.ticks.failed{color:var(--red);font-weight:800}
 
 .composer-zone{background:var(--panel);border-top:1px solid var(--line);padding:11px 16px 13px}
 .quick{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:10px}
@@ -326,7 +326,6 @@ svg{flex:none}
   display:grid;place-items:center;flex:none;box-shadow:0 6px 16px rgba(21,153,71,.35);
 }
 .send-btn:disabled{background:var(--faint);box-shadow:none;cursor:not-allowed}
-.composer-hint{font-size:12px;color:var(--muted);margin:8px 2px 0;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .locked-box{
   display:flex;gap:12px;align-items:center;background:var(--panel-2);border:1px solid var(--line);
   border-radius:14px;padding:13px 15px;flex-wrap:wrap;
@@ -539,8 +538,6 @@ svg{flex:none}
 @media (max-width:480px){.name-grid{grid-template-columns:1fr}}
 .wa-preview{margin-bottom:10px;background:var(--chat-bg);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
 .wa-preview>span{display:block;font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin-bottom:7px}
-.wa-bubble{background:var(--bubble-me);border-radius:12px;border-top-right-radius:4px;padding:9px 12px;font-size:14px;max-width:92%;box-shadow:0 1px 2px rgba(11,35,64,.13);white-space:pre-wrap;word-break:break-word}
-.wa-bubble .sig{font-weight:800}
 .signature-note{font-size:12.5px;color:var(--muted);margin:8px 0 0}
 .password-feedback{font-size:12.5px;font-weight:700;margin:-4px 0 0;display:none}
 .password-feedback.show{display:block}
@@ -644,11 +641,9 @@ svg{flex:none}
   .quick{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-bottom:8px;padding-bottom:2px}
   .quick button{flex:none;max-width:78vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .wa-preview{padding:8px 10px;margin-bottom:8px}
-  .wa-bubble{font-size:13.5px}
   .composer{gap:8px}
   .composer textarea{border-radius:24px;padding:11px 15px;min-height:44px}
   .send-btn{width:44px;height:44px}
-  .composer-hint{display:none}
   .locked-box{padding:11px 12px;gap:9px}
   .locked-box p{min-width:0;font-size:13px}
   .locked-box .btn{flex:1;justify-content:center}
@@ -744,7 +739,6 @@ svg{flex:none}
   .quick button{padding:4px 9px;font-size:11px;min-height:27px}
   .wa-preview{padding:6px 8px;margin-bottom:6px;border-radius:11px}
   .wa-preview>span{font-size:9.5px;margin-bottom:4px}
-  .wa-bubble{font-size:12.5px;padding:6px 9px}
   .composer{gap:7px}
   .composer textarea{padding:9px 13px;min-height:38px;font-size:13.5px;border-radius:20px}
   .send-btn{width:38px;height:38px}
@@ -1263,8 +1257,12 @@ function icon(name, size) {
   };
   return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (paths[name] || "") + "</svg>";
 }
-function ticks() {
-  return '<span class="ticks" title="Entregue"><svg width="16" height="11" viewBox="0 0 18 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m1 6 3.5 3.5L11 3"/><path d="m7.5 9.5 1 1L17 2.5"/></svg></span>';
+function ticks(m) {
+  var st = (m && m.envio) || "delivered";
+  if (st === "sending") return '<span class="ticks sending" title="Enviando">◷</span>';
+  if (st === "failed") return '<span class="ticks failed" title="Falhou">!</span>';
+  var duplo = st !== "sent";
+  return '<span class="ticks' + (st === "read" ? " read" : " grey") + '" title="' + (st === "read" ? "Lida" : duplo ? "Entregue" : "Enviada") + '"><svg width="16" height="11" viewBox="0 0 18 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m1 6 3.5 3.5L11 3"/>' + (duplo ? '<path d="m7.5 9.5 1 1L17 2.5"/>' : "") + '</svg></span>';
 }
 
 /* ---------- Filtros / lista ---------- */
@@ -1519,9 +1517,9 @@ function renderMessages() {
     var body = mediaHtml(m) + (m.text
       ? (m.from === "human"
           ? '<p><strong>' + esc(signatureOf(m)) + "</strong> " + esc(m.text) + "</p>"
-          : "<p>" + esc(m.text) + "</p>")
+          : "<p>" + esc(String(m.text).replace(/^\*[^*]+:\*\s*/,"")) + "</p>")
       : "");
-    var meta = '<div class="meta">' + esc(m.time) + (m.from === "client" ? "" : ticks()) + "</div>";
+    var meta = '<div class="meta">' + esc(m.time) + (m.from === "client" ? "" : ticks(m)) + "</div>";
     return chip + '<div class="msg ' + m.from + '">' + author + body + meta + "</div>";
   }).join("") || '<div class="day-chip">Sem mensagens sincronizadas</div>';
   var box = $("messages");
@@ -1551,21 +1549,15 @@ function renderComposer() {
       '<div class="quick">' + QUICK.map(function (q, i) {
         return '<button type="button" data-quick="' + i + '">' + esc(q.length > 42 ? q.slice(0, 42) + "…" : q) + "</button>";
       }).join("") + "</div>" +
-      '<div class="wa-preview" aria-live="polite"><span>Como o cliente recebe no WhatsApp</span>' +
-        '<div class="wa-bubble"><span class="sig">*Daniel César:*</span> <span id="waPreviewText">sua mensagem aparece aqui, sempre assinada com o seu nome.</span></div></div>' +
       '<div class="composer">' +
         '<textarea id="composerInput" rows="1" placeholder="Responder como Daniel César…" aria-label="Escrever resposta"></textarea>' +
         '<button type="button" class="send-btn" id="sendBtn" aria-label="Enviar mensagem">' + icon("send", 20) + "</button>" +
-      "</div>" +
-      '<p class="composer-hint">' + icon("phone", 13) +
-        "<span>A resposta sai pelo <b>próprio número " + (c.canal === "rh" ? "do RH" : "da ELMA") + "</b>, via API/WAHA pelo painel — <b>não por outro número</b> — sempre assinada <b>*Daniel César:*</b>. Enter envia · Shift+Enter quebra a linha.</span></p>";
+      "</div>";
     var input = $("composerInput");
     input.addEventListener("keydown", function (e) {
       if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); }
     });
     input.addEventListener("input", function () {
-      var prev = $("waPreviewText");
-      if (prev) prev.textContent = input.value.trim() || "sua mensagem aparece aqui, sempre assinada com o seu nome.";
       input.style.height = "auto";
       input.style.height = Math.min(input.scrollHeight, 130) + "px";
       autoReturnSeconds = autoReturnMinutes * 60;
@@ -2211,24 +2203,21 @@ async function sendMessage() {
   var text = input.value.trim();
   if (!text) return;
   if (!window.painelAcao) { toast("Carregando… tente de novo."); return; }
-  var btn = $("sendBtn");
-  if (btn) btn.disabled = true;
-  try {
-    await window.painelAcao("send", c, text);
-  } catch (e) {
-    if (btn) btn.disabled = false;
-    toast(e.message);
-    return;
-  }
-  c.messages.push({ from: "human", author: "Daniel César", text: text, time: nowTime() });
-  c.preview = "*Daniel César:* " + text;
-  c.time = nowTime();
+  var msg = { from: "human", author: "Daniel César", text: text, time: nowTime(), sentAt: new Date().toISOString(), envio: "sending", otimista: true };
+  c.messages.push(msg);
+  c.preview = text; c.time = nowTime();
+  input.value = ""; input.style.height = "auto";
   autoReturnSeconds = autoReturnMinutes * 60;
   renderAll(true);
-  var next = $("composerInput");
-  if (next) next.focus();
-  toast("Enviada pelo próprio número " + (c.canal === "rh" ? "do RH" : "da ELMA") +
-    " (API/WAHA), assinada *Daniel César:* — sem outro número.");
+  var next = $("composerInput"); if (next) next.focus();
+  try {
+    await window.painelAcao("send", c, text);
+    msg.envio = "sent";
+  } catch (e) {
+    msg.envio = "failed";
+    toast(e.message);
+  }
+  renderAll(true);
 }
 
 /* ---------- Simulação de entrada ---------- */

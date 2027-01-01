@@ -72,6 +72,12 @@ Deno.serve(async (req) => {
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
   );
 
+  if (ev === "message.ack") {
+    const ack = Number(p.ack ?? 0);
+    if (ack > 0) await supabase.from("elma_mensagens").update({ ack })
+      .eq("canal", canal).eq("id", msgId).lt("ack", ack);
+    return json({ ok: true, ack, ms: Date.now() - t0 });
+  }
   // Espelhamento RH->ELMA: mesmo ID já gravado no canal RH não entra
   // de novo como triagem ELMA. Consultas em paralelo (latência).
   const [dupRes, atualRes, existenteRes] = await Promise.all([
@@ -122,7 +128,7 @@ Deno.serve(async (req) => {
   const { error: e1 } = await supabase.from("elma_mensagens").upsert({
     canal, id: msgId, chat_id: chatId,
     de: fromMe ? canal : "client", autor: fromMe ? rotulo : "",
-    texto, midia_tipo: p.hasMedia ? (p.media?.mimetype ?? "") : "",
+    texto, ack: Number(p.ack ?? (fromMe ? 1 : 0)), midia_tipo: p.hasMedia ? (p.media?.mimetype ?? "") : "",
     midia_arquivo: arquivo, enviada_em: enviadaEm,
   }, { onConflict: "canal,id" });
   if (e1) return json({ error: e1.message }, 500);
