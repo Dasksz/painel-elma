@@ -918,14 +918,25 @@ body.fwd-selecting .fwd-check{display:inline-flex}
 .bottom-nav{display:none}
 /* Usuário com uma só aba acessível: sem menu inferior nem seletor de abas. */
 body.single-tab .bottom-nav,body.single-tab .view-switch{display:none!important}
-@media (max-width:760px){body.single-tab{padding-bottom:0}body.single-tab .composer-zone{margin-bottom:0}}
+@media (max-width:760px){body.single-tab .composer-zone{margin-bottom:0}}
 @media (max-width:760px){
   .view-switch{display:none}
-  .composer-zone{margin-bottom:calc(72px + env(safe-area-inset-bottom,0px))}
+  .composer-zone{margin-bottom:0}
   .locked-box{flex-wrap:nowrap;align-items:center}
   .locked-box p{font-size:12.5px;line-height:1.35}
-  body{padding-bottom:calc(64px + env(safe-area-inset-bottom,0px))}
-  .bottom-nav{display:flex;position:fixed;left:10px;right:10px;bottom:calc(8px + env(safe-area-inset-bottom,0px));z-index:60;
+  /* Estrutura da tela no celular: coluna flexível de altura exata da
+     viewport dinâmica. A navegação inferior entra no fluxo (não é
+     fixed) e a lista ocupa só o espaço que sobra acima dela. Assim
+     nenhuma altura presumida (76px) nem percentual de linha automática
+     de grade decide onde a lista termina: ela nunca passa atrás dos
+     botões e nunca sobra vão, com fonte, área segura ou viewport
+     mudando (teclado, rotação, barra do navegador). */
+  body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))}
+  .app{flex:1 1 auto;min-height:0;height:auto;width:100%;
+    grid-template-rows:minmax(0,1fr);background:transparent}
+  .sidebar{min-height:0}
+  .bottom-nav{display:flex;position:static;flex:none;margin:6px 10px 8px;z-index:60;
     background:color-mix(in srgb,var(--panel) 92%,transparent);backdrop-filter:blur(14px);
     border:1px solid var(--line);border-radius:22px;box-shadow:var(--shadow);padding:6px}
   .bottom-nav button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;background:none;border:0;
@@ -933,14 +944,8 @@ body.single-tab .bottom-nav,body.single-tab .view-switch{display:none!important}
   .bottom-nav button[aria-pressed="true"]{background:var(--green-soft);color:var(--ink)}
   .bottom-nav .bn-badge{position:absolute;top:3px;right:calc(50% - 20px);background:var(--amber);color:#1a1205;
     border-radius:999px;font-size:10px;font-weight:800;padding:0 6px;line-height:16px}
-  /* Navegação inferior reservada no fluxo: a coluna da lista termina
-     logo acima dos botões RH/ELMA, então as conversas preenchem até
-     ali (sem vão vazio no fim) e a última linha fica inteira e
+  /* A lista preenche até a navegação e a última linha fica inteira e
      clicável ao rolar até o fim. Vale para RH e ELMA (lista única). */
-  .app{background:transparent}
-  body:not(.single-tab) .sidebar{
-    height:calc(100% - 76px - max(0px,calc(env(safe-area-inset-bottom,0px) - var(--bottom-padding,0px))));
-    min-height:0}
   .conv-list{padding-bottom:8px;scroll-padding-bottom:8px}
   body.single-tab .conv-list{padding-bottom:12px;scroll-padding-bottom:12px}
   /* Conversa aberta: sem navegação RH/ELMA embaixo e sem o respiro
