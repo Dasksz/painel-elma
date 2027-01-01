@@ -1769,9 +1769,20 @@ function fwdTexto() {
     (pergunta ? "\n\n" + pergunta : "");
 }
 function fwdAtualizaPreview() { $("fwdPreview").textContent = fwdTexto(); }
+/* A linha inteira da mensagem vale: segurar/tocar ao lado do balão,
+   na mesma altura, age sobre aquela mensagem. */
+function msgNaLinha(clientY) {
+  var els = $("messages").querySelectorAll("[data-fwd-idx]");
+  for (var k = 0; k < els.length; k++) {
+    var r = els[k].getBoundingClientRect();
+    if (clientY >= r.top - 4 && clientY <= r.bottom + 4) return els[k];
+  }
+  return null;
+}
 document.addEventListener("click", function (e) {
   if (!fwdSelecting) return;
   var el = e.target.closest ? e.target.closest("[data-fwd-idx]") : null;
+  if (!el && e.target === $("messages")) el = msgNaLinha(e.clientY);
   if (!el) return;
   var i = el.getAttribute("data-fwd-idx");
   if (fwdSelected[i]) delete fwdSelected[i]; else fwdSelected[i] = true;
@@ -1855,6 +1866,7 @@ function selecionarTextoMensagem(idx) {
     if (fwdSelecting || e.pointerType === "mouse") return;
     if (e.target.closest && e.target.closest("button,audio,video,a,input,textarea")) return;
     var el = e.target.closest ? e.target.closest("[data-fwd-idx]") : null;
+    if (!el && e.target === box) el = msgNaLinha(e.clientY);
     if (!el) return;
     startX = e.clientX; startY = e.clientY; pressEl = el;
     timer = setTimeout(function () {
@@ -1883,6 +1895,7 @@ function selecionarTextoMensagem(idx) {
   }, true);
   box.addEventListener("contextmenu", function (e) {
     var el = e.target.closest ? e.target.closest("[data-fwd-idx]") : null;
+    if (!el && e.target === box) el = msgNaLinha(e.clientY);
     if (!el || fwdSelecting) return;
     var selTxt = window.getSelection ? String(window.getSelection()) : "";
     if (selTxt.trim()) return; /* texto selecionado: menu nativo copia a palavra/trecho */
