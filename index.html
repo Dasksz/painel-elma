@@ -447,11 +447,53 @@ body.fwd-selecting .fwd-check{display:inline-flex}
 
 /* ---------- Details ---------- */
 .details{border-left:1px solid var(--line);background:var(--panel);overflow-y:auto;min-height:0;padding:18px}
-.chat-empty{margin:auto;max-width:460px;text-align:center;color:var(--muted);padding:32px 24px}
-.chat-empty .empty-icon{width:72px;height:72px;margin:0 auto 16px;border-radius:50%;display:grid;place-items:center;background:var(--panel);color:var(--green);box-shadow:0 4px 18px rgba(11,35,64,.12)}
-.chat-empty h2{font-family:Archivo,sans-serif;color:var(--ink);font-size:22px;margin:0 0 8px}
-.chat-empty p{margin:0;font-size:14.5px}
-.chat-empty kbd{font-family:"IBM Plex Mono",monospace;background:var(--panel);border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;padding:1px 6px;color:var(--ink)}
+/* Estado vazio (nenhuma conversa aberta): padrão de tela inicial dos
+   sistemas de conversa — mascote grande centralizada, título e frase
+   curta, fundo limpo sem a textura pontilhada das mensagens. */
+.messages:has(.chat-empty){background-image:none;overflow:hidden}
+.chat-empty{margin:auto;max-width:520px;text-align:center;color:var(--muted);padding:24px}
+.chat-empty .elma-mascote{width:min(280px,38vh,68vw);height:auto;display:block;margin:0 auto;
+  filter:drop-shadow(0 10px 24px rgba(11,35,64,.18));
+  animation:elma-flutua 9s ease-in-out infinite;will-change:transform}
+.chat-empty .elma-sombra{width:min(190px,26vh,46vw);height:18px;margin:2px auto 26px;border-radius:50%;
+  background:radial-gradient(ellipse at center,rgba(11,35,64,.22),transparent 68%);
+  animation:elma-sombra 9s ease-in-out infinite;will-change:transform,opacity}
+.chat-empty .elma-olho{transform-box:fill-box;transform-origin:center;
+  animation:elma-pisca 5.2s ease-in-out infinite}
+.chat-empty .elma-antena{transform-box:fill-box;transform-origin:center;
+  animation:elma-antena 2.4s ease-in-out infinite}
+.chat-empty .elma-braco{transform-box:view-box;transform-origin:410px 288px;
+  animation:elma-acena 6s ease-in-out infinite}
+/* Ciclo de 9s: flutua e balança leve, descansa, e uma vez por ciclo
+   dá um giro completo subindo um pouco, voltando ao repouso. */
+@keyframes elma-flutua{
+  0%{transform:translateY(0) rotate(0)}
+  12%{transform:translateY(-10px) rotate(-2deg)}
+  25%{transform:translateY(0) rotate(2deg)}
+  37%{transform:translateY(-10px) rotate(-2deg)}
+  50%{transform:translateY(0) rotate(0)}
+  62%{transform:translateY(-6px) rotate(1.5deg)}
+  72%{transform:translateY(0) rotate(0)}
+  86%{transform:translateY(-14px) rotate(360deg)}
+  100%{transform:translateY(0) rotate(360deg)}
+}
+@keyframes elma-sombra{
+  0%,25%,50%,72%,100%{transform:scaleX(1);opacity:1}
+  12%,37%{transform:scaleX(.82);opacity:.65}
+  62%{transform:scaleX(.9);opacity:.8}
+  86%{transform:scaleX(.72);opacity:.55}
+}
+@keyframes elma-pisca{0%,91%,98%,100%{transform:scaleY(1)}94%{transform:scaleY(.1)}}
+@keyframes elma-antena{0%,100%{transform:scale(1)}50%{transform:scale(1.14)}}
+@keyframes elma-acena{0%,72%,100%{transform:rotate(0)}78%{transform:rotate(-16deg)}
+  84%{transform:rotate(6deg)}90%{transform:rotate(-12deg)}96%{transform:rotate(0)}}
+.chat-empty h2{font-family:Archivo,sans-serif;color:var(--ink);font-size:34px;font-weight:600;
+  letter-spacing:.04em;margin:0 0 10px}
+.chat-empty p{margin:0 auto;font-size:15px;line-height:1.55;max-width:430px}
+@media (prefers-reduced-motion:reduce){
+  .chat-empty .elma-mascote,.chat-empty .elma-sombra,.chat-empty .elma-olho,
+  .chat-empty .elma-antena,.chat-empty .elma-braco{animation:none}
+}
 .details-empty{color:var(--muted);font-size:14px;text-align:center;padding:28px 8px}
 .details-empty b{display:block;color:var(--ink);font-family:Archivo,sans-serif;margin-bottom:6px}
 .details h3{font-family:Archivo,sans-serif;font-size:13px;text-transform:uppercase;letter-spacing:.07em;
@@ -1593,6 +1635,29 @@ function toast(msg) {
   t.classList.add("show");
   clearTimeout(toastTimer);
   toastTimer = setTimeout(function () { t.classList.remove("show"); }, 3200);
+}
+
+/* Mascote da ELMA (mesmo desenho de assets/icons/icon.svg, sem o fundo
+   do ícone) para a tela sem conversa aberta. Olhos piscam, a antena
+   pulsa e o bracinho acena via CSS; o giro/flutuação é do conjunto. */
+function mascoteElmaSvg() {
+  return '<svg class="elma-mascote" viewBox="0 0 512 512" role="img" aria-label="Mascote da ELMA">' +
+    '<line x1="256" y1="108" x2="256" y2="72" stroke="#fff" stroke-width="16" stroke-linecap="round"/>' +
+    '<circle class="elma-antena" cx="256" cy="58" r="27" fill="#d7263d" stroke="#fff" stroke-width="9"/>' +
+    '<rect x="52" y="205" width="52" height="112" rx="26" fill="#159947"/>' +
+    '<rect x="408" y="205" width="52" height="112" rx="26" fill="#159947"/>' +
+    '<rect x="102" y="102" width="308" height="298" rx="102" fill="#fff"/>' +
+    '<rect x="138" y="154" width="236" height="194" rx="76" fill="#0b2340"/>' +
+    '<g class="elma-olho"><ellipse cx="205" cy="228" rx="23" ry="34" fill="#4ade80"/>' +
+    '<circle cx="214" cy="214" r="8" fill="#fff"/></g>' +
+    '<g class="elma-olho"><ellipse cx="307" cy="228" rx="23" ry="34" fill="#4ade80"/>' +
+    '<circle cx="316" cy="214" r="8" fill="#fff"/></g>' +
+    '<path d="M222 282a38 38 0 0 0 68 0" fill="none" stroke="#fff" stroke-width="14" stroke-linecap="round"/>' +
+    '<ellipse cx="172" cy="290" rx="20" ry="12" fill="#fb7185" opacity=".8"/>' +
+    '<ellipse cx="340" cy="290" rx="20" ry="12" fill="#fb7185" opacity=".8"/>' +
+    '<path d="M196 400v62l72-62z" fill="#fff"/>' +
+    '<g class="elma-braco"><line x1="410" y1="288" x2="338" y2="370" stroke="#159947" stroke-width="14" stroke-linecap="round"/>' +
+    '<circle cx="328" cy="376" r="20" fill="#159947"/></g></svg>';
 }
 
 /* ---------- Ícones ---------- */
@@ -3271,10 +3336,10 @@ function renderAll(keepChat) {
     $("controlStrip").className = "control-strip";
     stripRenderAssinatura = "";
     setHtmlSeMudou($("messages"),
-      '<div class="chat-empty"><div class="empty-icon">' + icon("openChat", 34) + "</div>" +
-      "<h2>Selecione uma conversa</h2>" +
-      "<p>Escolha uma conversa da lista ao lado para ver o histórico e responder. " +
-      "Com uma conversa aberta, aperte <kbd>Esc</kbd> para fechá-la e voltar para cá.</p></div>");
+      '<div class="chat-empty">' + mascoteElmaSvg() +
+      '<div class="elma-sombra" aria-hidden="true"></div>' +
+      "<h2>ELMA</h2>" +
+      "<p>Selecione uma conversa ao lado para ver o histórico e responder.</p></div>");
     mensagensRenderCache = { convId: null, itens: [] };
     setHtmlSeMudou($("composerZone"), "");
     composerRenderCache = { assinatura: "", quickAssinatura: "", citacaoAssinatura: "" };
