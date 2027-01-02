@@ -1,4 +1,4 @@
-const CACHE = "painel-elma-v93";
+const CACHE = "painel-elma-v94";
 const CORE = ["./", "./index.html", "./manifest.webmanifest",
   "./assets/js/painel-elma-data.js?v=20270101topo",
   "./assets/icons/icon.svg"];
@@ -63,8 +63,8 @@ self.addEventListener("push", (e) => {
   const titulo = d.titulo || "ELMA · nova mensagem";
   e.waitUntil(self.registration.showNotification(titulo, {
     body: d.corpo || "",
-    icon: "assets/icons/icon-192.png",
-    badge: "assets/icons/icon-192.png",
+    icon: "assets/icons/icon.svg",
+    badge: "assets/icons/icon.svg",
     tag: d.tag || "elma-push",
     renotify: false,
     vibrate: [80, 60, 80],

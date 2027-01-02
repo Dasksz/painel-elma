@@ -464,6 +464,21 @@ body.fwd-selecting .fwd-check{display:inline-flex}
   animation:elma-antena 2.4s ease-in-out infinite}
 .chat-empty .elma-braco{transform-box:view-box;transform-origin:410px 288px;
   animation:elma-acena 6s ease-in-out infinite}
+/* Bolinha da antena como esfera girando sem parar: duas setinhas da
+   logo em lados opostos — uma cruza a frente da esquerda para a
+   direita comprimindo nas bordas (curvatura), a outra passa por trás. */
+.chat-empty .elma-seta{transform-box:fill-box;transform-origin:center;will-change:transform,opacity}
+.chat-empty .elma-seta-a{animation:elma-seta-gira 3s linear infinite}
+.chat-empty .elma-seta-b{animation:elma-seta-gira 3s linear infinite;animation-delay:-1.5s}
+@keyframes elma-seta-gira{
+  0%{transform:translateX(-28px) scaleX(.28);opacity:.88}
+  6%{opacity:.96}
+  25%{transform:translateX(0) scaleX(1);opacity:1}
+  44%{opacity:.96}
+  50%{transform:translateX(28px) scaleX(.28);opacity:.88}
+  50.1%{transform:translateX(28px) scaleX(.28);opacity:0}
+  100%{transform:translateX(28px) scaleX(.28);opacity:0}
+}
 /* Ciclo de 9s: flutua e balança leve, descansa, e uma vez por ciclo
    dá um giro completo subindo um pouco, voltando ao repouso. */
 @keyframes elma-flutua{
@@ -484,7 +499,7 @@ body.fwd-selecting .fwd-check{display:inline-flex}
   86%{transform:scaleX(.72);opacity:.55}
 }
 @keyframes elma-pisca{0%,91%,98%,100%{transform:scaleY(1)}94%{transform:scaleY(.1)}}
-@keyframes elma-antena{0%,100%{transform:scale(1)}50%{transform:scale(1.14)}}
+@keyframes elma-antena{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
 @keyframes elma-acena{0%,72%,100%{transform:rotate(0)}78%{transform:rotate(-16deg)}
   84%{transform:rotate(6deg)}90%{transform:rotate(-12deg)}96%{transform:rotate(0)}}
 .chat-empty h2{font-family:Archivo,sans-serif;color:var(--ink);font-size:34px;font-weight:600;
@@ -1638,27 +1653,38 @@ function toast(msg) {
   toastTimer = setTimeout(function () { t.classList.remove("show"); }, 3200);
 }
 
-/* Mascote da ELMA (mesmo desenho de assets/icons/icon.svg, sem o fundo
-   do ícone) para a tela sem conversa aberta. Olhos piscam, a antena
-   pulsa e o bracinho acena via CSS; o giro/flutuação é do conjunto. */
+/* Mascote da ELMA 4A (mesmo desenho de assets/icons/icon.svg, sem o
+   fundo do ícone): pescocinho, headset azul-marinho com arco superior
+   atrás da bolinha e contorno branco fininho. Olhos piscam, o
+   bracinho acena, a bolinha pulsa e gira como esfera com as
+   setinhas da logo passando; flutuação/giro é do conjunto. */
 function mascoteElmaSvg() {
   return '<svg class="elma-mascote" viewBox="0 0 512 512" role="img" aria-label="Mascote da ELMA">' +
-    '<line x1="256" y1="108" x2="256" y2="72" stroke="#fff" stroke-width="16" stroke-linecap="round"/>' +
-    '<circle class="elma-antena" cx="256" cy="58" r="27" fill="#d7263d" stroke="#fff" stroke-width="9"/>' +
-    '<rect x="52" y="205" width="52" height="112" rx="26" fill="#159947"/>' +
-    '<rect x="408" y="205" width="52" height="112" rx="26" fill="#159947"/>' +
+    '<defs>' +
+    '<linearGradient id="cil" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#cbdbec"/></linearGradient>' +
+    '<radialGradient id="elma-bola" cx="35%" cy="28%" r="78%"><stop offset="0" stop-color="#ff6472"/><stop offset=".52" stop-color="#d7263d"/><stop offset="1" stop-color="#9f1225"/></radialGradient>' +
+    '<radialGradient id="elma-bola-sombra" cx="50%" cy="50%" r="50%"><stop offset=".58" stop-color="#5a000f" stop-opacity="0"/><stop offset="1" stop-color="#5a000f" stop-opacity=".30"/></radialGradient>' +
+    '<clipPath id="elma-bola-clip"><circle cx="0" cy="0" r="28.5"/></clipPath>' +
+    '<path id="elma-seta-prime" d="M18 0 L-8 -13 L-1 0 L-8 13 Z"/>' +
+    '</defs>' +
+    '<rect x="188" y="406" width="136" height="36" rx="18" fill="url(#cil)"/>' +
+    '<rect x="52" y="205" width="52" height="112" rx="26" fill="#002669" stroke="#fff" stroke-width="6"/>' +
+    '<rect x="408" y="205" width="52" height="112" rx="26" fill="#002669" stroke="#fff" stroke-width="6"/>' +
     '<rect x="102" y="102" width="308" height="298" rx="102" fill="#fff"/>' +
+    '<path d="M78 232 C78 132 150 70 256 70 C362 70 434 132 434 232" fill="none" stroke="#fff" stroke-width="25" stroke-linecap="round"/>' +
+    '<path d="M78 232 C78 132 150 70 256 70 C362 70 434 132 434 232" fill="none" stroke="#002669" stroke-width="16" stroke-linecap="round"/>' +
     '<rect x="138" y="154" width="236" height="194" rx="76" fill="#0b2340"/>' +
-    '<g class="elma-olho"><ellipse cx="205" cy="228" rx="23" ry="34" fill="#4ade80"/>' +
-    '<circle cx="214" cy="214" r="8" fill="#fff"/></g>' +
-    '<g class="elma-olho"><ellipse cx="307" cy="228" rx="23" ry="34" fill="#4ade80"/>' +
-    '<circle cx="316" cy="214" r="8" fill="#fff"/></g>' +
+    '<g class="elma-olho"><ellipse cx="205" cy="228" rx="23" ry="34" fill="#4ade80"/><circle cx="214" cy="214" r="8" fill="#fff"/></g>' +
+    '<g class="elma-olho"><ellipse cx="307" cy="228" rx="23" ry="34" fill="#4ade80"/><circle cx="316" cy="214" r="8" fill="#fff"/></g>' +
     '<path d="M222 282a38 38 0 0 0 68 0" fill="none" stroke="#fff" stroke-width="14" stroke-linecap="round"/>' +
     '<ellipse cx="172" cy="290" rx="20" ry="12" fill="#fb7185" opacity=".8"/>' +
     '<ellipse cx="340" cy="290" rx="20" ry="12" fill="#fb7185" opacity=".8"/>' +
-    '<path d="M196 400v62l72-62z" fill="#fff"/>' +
-    '<g class="elma-braco"><line x1="410" y1="288" x2="338" y2="370" stroke="#159947" stroke-width="14" stroke-linecap="round"/>' +
-    '<circle cx="328" cy="376" r="20" fill="#159947"/></g></svg>';
+    '<g class="elma-braco"><line x1="410" y1="288" x2="338" y2="370" stroke="#002669" stroke-width="14" stroke-linecap="round"/><circle cx="328" cy="376" r="20" fill="#002669"/></g>' +
+    '<line x1="256" y1="108" x2="256" y2="72" stroke="#fff" stroke-width="16" stroke-linecap="round"/>' +
+    '<g class="elma-antena"><circle cx="256" cy="58" r="30" fill="url(#elma-bola)"/><g transform="translate(256 58)"><g clip-path="url(#elma-bola-clip)">' +
+    '<g class="elma-seta elma-seta-a"><g transform="translate(-3 0) scale(.92)"><use href="#elma-seta-prime" transform="translate(-11 0) scale(.72)" fill="#fff" opacity=".68"/><use href="#elma-seta-prime" transform="translate(4 0)" fill="#fff" opacity=".96"/></g></g><g class="elma-seta elma-seta-b"><g transform="translate(-3 0) scale(.92)"><use href="#elma-seta-prime" transform="translate(-11 0) scale(.72)" fill="#fff" opacity=".68"/><use href="#elma-seta-prime" transform="translate(4 0)" fill="#fff" opacity=".96"/></g></g><circle cx="0" cy="0" r="28.5" fill="url(#elma-bola-sombra)"/>' +
+    '<ellipse cx="-13" cy="-15" rx="10" ry="5.5" fill="#fff" opacity=".22" transform="rotate(-24 -13 -15)"/>' +
+    '</g></g><circle cx="256" cy="58" r="30" fill="none" stroke="#fff" stroke-width="8"/></g>' + '</svg>';
 }
 
 /* ---------- Ícones ---------- */
