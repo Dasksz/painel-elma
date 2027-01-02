@@ -437,6 +437,13 @@ body.fwd-selecting .fwd-check{display:inline-flex}
 
 /* ---------- Details ---------- */
 .details{border-left:1px solid var(--line);background:var(--panel);overflow-y:auto;min-height:0;padding:18px}
+.chat-empty{margin:auto;max-width:460px;text-align:center;color:var(--muted);padding:32px 24px}
+.chat-empty .empty-icon{width:72px;height:72px;margin:0 auto 16px;border-radius:50%;display:grid;place-items:center;background:var(--panel);color:var(--green);box-shadow:0 4px 18px rgba(11,35,64,.12)}
+.chat-empty h2{font-family:Archivo,sans-serif;color:var(--ink);font-size:22px;margin:0 0 8px}
+.chat-empty p{margin:0;font-size:14.5px}
+.chat-empty kbd{font-family:"IBM Plex Mono",monospace;background:var(--panel);border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;padding:1px 6px;color:var(--ink)}
+.details-empty{color:var(--muted);font-size:14px;text-align:center;padding:28px 8px}
+.details-empty b{display:block;color:var(--ink);font-family:Archivo,sans-serif;margin-bottom:6px}
 .details h3{font-family:Archivo,sans-serif;font-size:13px;text-transform:uppercase;letter-spacing:.07em;
   color:var(--faint);margin:22px 0 10px}
 .details h3:first-of-type{margin-top:6px}
@@ -1425,7 +1432,7 @@ var FILTERS = [
   { key: "rec-finalizada", label: "Rec. finalizada" }
 ];
 
-var state = { selectedId: "rh1", filter: "all", query: "", view: "elma", sector: "all" };
+var state = { selectedId: null, filter: "all", query: "", view: "elma", sector: "all" };
 var autoReturnSeconds = autoReturnMinutes * 60;
 
 var $ = function (id) { return document.getElementById(id); };
@@ -1457,10 +1464,25 @@ function initials(name) {
   return (parts[0][0] + (parts[1] ? parts[1][0] : "")).toUpperCase();
 }
 function conv(id) {
+  if (!id) return null;
   for (var i = 0; i < conversations.length; i++) if (conversations[i].id === id) return conversations[i];
   var recs = window.recuperacaoConversas || [];
   for (var j = 0; j < recs.length; j++) if (recs[j].id === id) return recs[j];
-  return conversations[0];
+  return null;
+}
+function fecharConversaSelecionada() {
+  /* Desktop: nenhuma conversa escolhida = estado vazio, sem forçar a
+     primeira da lista. Rascunho da conversa continua guardado. */
+  var caixa = $("composerInput");
+  if (caixa && caixa.getAttribute("data-conv-id") && caixa.value)
+    rascunhosComposer[caixa.getAttribute("data-conv-id")] = caixa.value;
+  if (typeof limparCitacao === "function") limparCitacao();
+  if (fwdSelecting) stopForwardSelect();
+  state.selectedId = null;
+  app.classList.remove("chat-open");
+  document.body.classList.remove("chat-open");
+  $("details").classList.remove("open");
+  renderAll(false);
 }
 function selected() { return conv(state.selectedId); }
 function nowTime() {
@@ -1890,7 +1912,7 @@ window.painelMidiaCarregou = function () { if (mensagensGrudadoFim) agendarRolar
    compartilhar com quem quiser (ex.: Muse, se instalado) ou copiar. */
 var fwdSelecting = false, fwdSelected = {};
 function fwdMsgsOrdenadas() {
-  return selected().messages.slice().sort(function (a, b) {
+  return (selected() ? selected().messages : []).slice().sort(function (a, b) {
     return String(a.sentAt || "").localeCompare(String(b.sentAt || ""));
   });
 }
@@ -2134,7 +2156,7 @@ function citarMensagem(idx) {
   var idBalao = el ? el.getAttribute("data-msg-id") : null;
   var m = (idBalao && msgs.filter(function (x) { return x.msgId === idBalao; })[0]) || msgs[idx];
   if (!m || !m.msgId) { toast("Esta mensagem ainda não pode ser citada."); return; }
-  replyToMsg = m; replyToConvId = selected().id;
+  if (!selected()) return; replyToMsg = m; replyToConvId = selected().id;
   renderComposer();
   var input = $("composerInput"); if (input) input.focus();
   else toast("Assuma a conversa para responder citando.");
@@ -2610,8 +2632,8 @@ function renderDetails() {
     c.events.unshift({ text: "Transferido de " + from + " para " + to + " por Daniel", time: nowTime(), kind: "hot" });
     if (state.view === "rh" && to !== "RH") {
       toast("Chamado transferido para a fila de " + to + ". Ele saiu da aba RH e está na aba ELMA.");
-      var next = scopedConversations()[0];
-      if (next) state.selectedId = next.id;
+      state.selectedId = null;
+      app.classList.remove("chat-open"); document.body.classList.remove("chat-open");
     } else {
       toast("Chamado transferido para a fila de " + to + ", com o histórico junto. Quem assumir responde pelo número da ELMA.");
     }
@@ -2660,7 +2682,7 @@ function renderViewChrome(){
     btn.addEventListener("click", function(){
       state.sector = btn.getAttribute("data-sector");
       var vis = scopedConversations();
-      if (vis.length && vis.indexOf(selected()) === -1) state.selectedId = vis[0].id;
+      if (selected() && vis.indexOf(selected()) === -1) state.selectedId = null;
       renderAll(false);
     });
   });
@@ -2681,7 +2703,7 @@ function renderViewChrome(){
       var sec = btn.getAttribute("data-sector-card");
       state.sector = state.sector === sec ? "all" : sec;
       var vis = scopedConversations();
-      if (vis.length && vis.indexOf(selected()) === -1) state.selectedId = vis[0].id;
+      if (selected() && vis.indexOf(selected()) === -1) state.selectedId = null;
       renderAll(false);
     });
   });
@@ -3142,15 +3164,24 @@ function renderAll(keepChat) {
   renderFilters();
   renderList();
   if (!selected()) {
-    /* Sem conversas ainda (antes do login/carregamento): nada de quebrar. */
-    setHtmlSeMudou($("chatHead"), "");
+    /* Nenhuma conversa escolhida (desktop ao entrar/trocar de canal
+       ou após Esc): estado vazio útil, sem abrir a primeira à força. */
+    var canalNome = state.view === "rh" ? "RH" : "ELMA";
+    setHtmlSeMudou($("chatHead"), '<div class="head-id"><h2>' + canalNome + '</h2><p>Nenhuma conversa selecionada</p></div>');
     setHtmlSeMudou($("controlStrip"), "");
+    $("controlStrip").className = "control-strip";
     stripRenderAssinatura = "";
-    setHtmlSeMudou($("messages"), "");
+    setHtmlSeMudou($("messages"),
+      '<div class="chat-empty"><div class="empty-icon">' + icon("openChat", 34) + "</div>" +
+      "<h2>Selecione uma conversa</h2>" +
+      "<p>Escolha uma conversa da lista ao lado para ver o histórico e responder. " +
+      "Com uma conversa aberta, aperte <kbd>Esc</kbd> para fechá-la e voltar para cá.</p></div>");
     mensagensRenderCache = { convId: null, itens: [] };
     setHtmlSeMudou($("composerZone"), "");
     composerRenderCache = { assinatura: "", quickAssinatura: "", citacaoAssinatura: "" };
-    setHtmlSeMudou($("details"), "");
+    setHtmlSeMudou($("details"),
+      '<div class="details-empty"><b>Detalhes do chamado</b>' +
+      "Ao selecionar uma conversa, os dados e o histórico do chamado aparecem aqui.</div>");
     return;
   }
   renderChatHead();
@@ -3172,7 +3203,13 @@ function navPush(layer) {
   try { history.pushState({ painel: layer }, "", location.pathname + location.search + location.hash); } catch (e) {}
 }
 function closeLayer(layer) {
-  if (layer === "chat") { app.classList.remove("chat-open"); document.body.classList.remove("chat-open"); }
+  if (layer === "chat") {
+    app.classList.remove("chat-open"); document.body.classList.remove("chat-open");
+    /* No PC, fechar a conversa volta a nenhuma selecionada (Esc/voltar
+       do navegador). No celular o voltar só volta para a lista, igual
+       a antes, mantendo a conversa marcada. */
+    if (window.innerWidth > 760 && state.selectedId) fecharConversaSelecionada();
+  }
   else if (layer === "ctx") hideCtxMenu();
   else if (layer === "msgctx") hideMsgMenu();
   else if (layer === "settings") closeSettingsMenu();
@@ -3364,7 +3401,7 @@ async function markUnresolved(c) {
 }
 
 async function takeOver() {
-  var c = selected();
+  var c = selected(); if (!c) return;
   if (!window.painelAcao) { toast("Carregando… tente de novo."); return; }
   try {
     await window.painelAcao("take", c);
@@ -3385,7 +3422,7 @@ async function takeOver() {
 }
 
 async function releaseToBot() {
-  var c = selected();
+  var c = selected(); if (!c) return;
   if (!window.painelAcao) { toast("Carregando… tente de novo."); return; }
   var r;
   try {
@@ -3558,7 +3595,7 @@ function desfazerStatusEnvioOtimista(c, anterior) {
 }
 async function enviarAnexo() {
   if (!anexoAtual || !window.painelMidiaEnviar) { toast("Carregando… tente de novo."); return; }
-  var c = selected(), btn = $("attachSend");
+  var c = selected(), btn = $("attachSend"); if (!c) return;
   btn.disabled = true; btn.textContent = "Enviando…";
   var caption = $("attachCaption").value.trim();
   var rotulo = anexoAtual.blob.type.indexOf("audio/") === 0 || anexoAtual.blob.type.indexOf("image/") === 0 || anexoAtual.blob.type.indexOf("video/") === 0
@@ -3585,7 +3622,7 @@ async function enviarAnexo() {
 }
 
 async function sendMessage() {
-  var c = selected();
+  var c = selected(); if (!c) return;
   var input = $("composerInput");
   var text = input.value.trim();
   if (!text) return;
@@ -3661,8 +3698,24 @@ $("overlay").addEventListener("click", function (e) {
   if (e.target === $("overlay")) navClose("overlay");
 });
 document.addEventListener("keydown", function (e) {
-  if (e.key === "Escape" || e.key === "Esc") {
-    if (navVoltar()) e.preventDefault();
+  if (e.key !== "Escape" && e.key !== "Esc") return;
+  /* Camadas de cima primeiro: menu/modal/seleção estão na pilha de
+     navegação; citação e foco no rascunho saem antes de fechar a
+     conversa. O texto do rascunho fica guardado na conversa. */
+  var topo = navStack[navStack.length - 1];
+  var camadaSuperior = fwdSelecting || (topo && topo !== "chat" && layerOpen(topo));
+  if (!camadaSuperior && replyToMsg) {
+    limparCitacao(); renderComposer(); e.preventDefault(); return;
+  }
+  if (!camadaSuperior && document.activeElement && document.activeElement.id === "composerInput" &&
+      document.activeElement.value) {
+    document.activeElement.blur(); e.preventDefault(); return;
+  }
+  if (navVoltar()) { e.preventDefault(); return; }
+  /* Conversa aberta sem camada na pilha (ex.: seleção restaurada):
+     Esc ainda fecha no desktop. */
+  if (window.innerWidth > 760 && state.selectedId) {
+    fecharConversaSelecionada(); e.preventDefault();
   }
 });
 setInterval(function () {
@@ -3679,12 +3732,15 @@ function fecharConfiguracoes(){
   if (layerOpen("settings")) navClose("settings");
   if (layerOpen("chat")) navClose("chat");
   if (layerOpen("details")) navClose("details");
+  /* Trocar RH/ELMA não abre conversa à força: começa sem seleção. */
+  state.selectedId = null;
+  app.classList.remove("chat-open"); document.body.classList.remove("chat-open");
 }
 $("viewRhBtn").addEventListener("click", function(){
   fecharConfiguracoes();
   state.view = "rh"; state.sector = "all"; try{localStorage.setItem("painel_view","rh");}catch(e){}
   var vis = scopedConversations();
-  if (vis.length && vis.indexOf(selected()) === -1) state.selectedId = vis[0].id;
+  if (selected() && vis.indexOf(selected()) === -1) state.selectedId = null;
   renderAll(false);
   
 });
@@ -3692,7 +3748,7 @@ $("viewAllBtn").addEventListener("click", function(){
   fecharConfiguracoes();
   state.view = "elma"; state.sector = "all"; try{localStorage.setItem("painel_view","elma");}catch(e){}
   var vis = scopedConversations();
-  if (vis.length && vis.indexOf(selected()) === -1) state.selectedId = vis[0].id;
+  if (selected() && vis.indexOf(selected()) === -1) state.selectedId = null;
   renderAll(false);
   
 });

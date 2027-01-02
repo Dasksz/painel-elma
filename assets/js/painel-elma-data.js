@@ -428,9 +428,10 @@
     if (typeof ordenarConversasPorAtividade === "function")
       conversations = ordenarConversasPorAtividade(conversations);
     aplicarAbaInicial();
-    var visIni = scopedConversations();
-    if (visIni.length && !visIni.some(function(c){return c.id===state.selectedId;})) state.selectedId = visIni[0].id;
-    else if (conversations.length && !conversations.some(function(c){return c.id===state.selectedId;})) state.selectedId = conversations[0].id;
+    /* Não força conversa aberta ao carregar: só mantém a que o usuário
+       já tinha escolhido nesta sessão (ou a do link de notificação). */
+    if (state.selectedId && !conversations.some(function(c){return c.id===state.selectedId;}))
+      state.selectedId = null;
     detectarNovidades();
     carregado = true;
     abrirConversaDoLink();
@@ -488,8 +489,8 @@
       if(!snap.conversas || !snap.conversas.length) return false;
       conversations = snap.conversas;
       aplicarAbaInicial();
-      var vis = scopedConversations();
-      if(vis.length) state.selectedId = vis[0].id;
+      if(state.selectedId && !conversations.some(function(c){return c.id===state.selectedId;}))
+        state.selectedId = null;
       renderAll(true);
       return true;
     }catch(e){ return false; }
