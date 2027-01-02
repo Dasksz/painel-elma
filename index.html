@@ -490,10 +490,11 @@ body.fwd-selecting .fwd-check{display:inline-flex}
 .chat-empty h2{font-family:Archivo,sans-serif;color:var(--ink);font-size:34px;font-weight:600;
   letter-spacing:.04em;margin:0 0 10px}
 .chat-empty p{margin:0 auto;font-size:15px;line-height:1.55;max-width:430px}
-@media (prefers-reduced-motion:reduce){
-  .chat-empty .elma-mascote,.chat-empty .elma-sombra,.chat-empty .elma-olho,
-  .chat-empty .elma-antena,.chat-empty .elma-braco{animation:none}
-}
+.chat-empty .app-desc{margin-top:14px;font-size:13.5px;color:var(--faint)}
+/* Sem trava de prefers-reduced-motion aqui: no PC do Daniel as
+   animações do Windows estão desligadas por desempenho, o navegador
+   reporta reduced-motion e a mascote ficava parada — ele pediu a
+   animação ligada mesmo assim. */
 .details-empty{color:var(--muted);font-size:14px;text-align:center;padding:28px 8px}
 .details-empty b{display:block;color:var(--ink);font-family:Archivo,sans-serif;margin-bottom:6px}
 .details h3{font-family:Archivo,sans-serif;font-size:13px;text-transform:uppercase;letter-spacing:.07em;
@@ -3339,7 +3340,9 @@ function renderAll(keepChat) {
       '<div class="chat-empty">' + mascoteElmaSvg() +
       '<div class="elma-sombra" aria-hidden="true"></div>' +
       "<h2>ELMA</h2>" +
-      "<p>Selecione uma conversa ao lado para ver o histórico e responder.</p></div>");
+      "<p>Escolha uma conversa da lista ao lado para ver o histórico e responder. " +
+      "Com uma conversa aberta, aperte <kbd>Esc</kbd> para fechá-la e voltar para cá.</p>" +
+      '<p class="app-desc">Sistema para atendimento corporativo</p></div>');
     mensagensRenderCache = { convId: null, itens: [] };
     setHtmlSeMudou($("composerZone"), "");
     composerRenderCache = { assinatura: "", quickAssinatura: "", citacaoAssinatura: "" };
