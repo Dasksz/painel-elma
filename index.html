@@ -64,9 +64,19 @@ svg{flex:none}
 .app{
   height:calc(100dvh - max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
   width:100%; max-width:none; margin:0;
-  display:grid; grid-template-columns:clamp(340px,21vw,420px) minmax(0,1fr) clamp(300px,17vw,360px);
+  display:grid; grid-template-columns:clamp(340px,21vw,420px) minmax(0,1fr);
   background:var(--panel);
 }
+/* Informações fechadas por padrão: a conversa usa toda a largura
+   liberada. Abrir pelo botão (i) cria a terceira coluna fluida. */
+.app.details-open{grid-template-columns:clamp(340px,21vw,420px) minmax(0,1fr) clamp(300px,17vw,360px)}
+.details{display:none;min-width:0}
+.app.details-open .details{display:block}
+.details-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.details-head b{font-family:Archivo,sans-serif;font-size:15px}
+.details-close{width:36px;height:36px;border-radius:50%;border:1px solid var(--line);
+  background:var(--panel-2);color:var(--muted);font-size:20px;line-height:1;display:grid;place-items:center;flex:none}
+.details-close:hover{color:var(--ink)}
 
 /* ---------- Sidebar ---------- */
 .sidebar{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line);background:var(--panel)}
@@ -499,7 +509,7 @@ body.fwd-selecting .fwd-check{display:inline-flex}
 
 /* ---------- Responsive ---------- */
 @media (max-width:1220px){
-  .app{grid-template-columns:340px minmax(0,1fr)}
+  .app,.app.details-open{grid-template-columns:340px minmax(0,1fr)}
   .details{
     display:none;position:fixed;top:0;right:0;bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
     width:min(340px,92vw);z-index:40;box-shadow:var(--shadow);
@@ -510,7 +520,7 @@ body.fwd-selecting .fwd-check{display:inline-flex}
   .details.open{display:block}
 }
 @media (max-width:760px){
-  .app{grid-template-columns:minmax(0,1fr)}
+  .app,.app.details-open{grid-template-columns:minmax(0,1fr)}
   .sidebar{border-right:0}
   .chat{display:none}
   .app.chat-open .chat{
@@ -1481,8 +1491,18 @@ function fecharConversaSelecionada() {
   state.selectedId = null;
   app.classList.remove("chat-open");
   document.body.classList.remove("chat-open");
-  $("details").classList.remove("open");
+  fecharDetalhes();
   renderAll(false);
+}
+function abrirDetalhes() {
+  if (!selected()) return;
+  app.classList.add("details-open");
+  $("details").classList.add("open");
+  navPush("details");
+}
+function fecharDetalhes() {
+  app.classList.remove("details-open");
+  $("details").classList.remove("open");
 }
 function selected() { return conv(state.selectedId); }
 function nowTime() {
@@ -1793,7 +1813,7 @@ function renderChatHead() {
     navClose("chat");
   });
   $("toggleReadBtn").addEventListener("click", function () { toggleRead(selected(), true); });
-  $("detailsBtn").addEventListener("click", function () { if ($("details").classList.contains("open")) navClose("details"); else { $("details").classList.add("open"); navPush("details"); } });
+  $("detailsBtn").addEventListener("click", function () { if ($("details").classList.contains("open")) navClose("details"); else abrirDetalhes(); });
   var take = $("takeBtn"); if (take) take.addEventListener("click", takeOver);
   var res = $("resolveBtn"); if (res) res.addEventListener("click", function () { markResolved(selected()); });
   var unres = $("unresolveBtn"); if (unres) unres.addEventListener("click", function () { markUnresolved(selected()); });
@@ -2587,6 +2607,8 @@ function renderDetails() {
   var c = selected();
   var unread = c.unread > 0;
   var html =
+    '<div class="details-head"><b>Informações</b>' +
+      '<button type="button" class="details-close" id="detailsCloseBtn" aria-label="Fechar informações" title="Fechar informações (Esc)">×</button></div>' +
     '<div class="detail-card"><div class="avatar" style="background:' + c.color + '">' + initials(c.name) + "</div>" +
       "<b>" + esc(c.name) + "</b><span>" + esc(c.business) + "</span></div>" +
     "<h3>Chamado</h3>" +
@@ -2621,6 +2643,7 @@ function renderDetails() {
     '<p class="note">A ELMA tria e redireciona para a fila do setor neste painel; o responsável assume (a ELMA pausa só nesta conversa) e responde pelo <b>próprio número da ELMA</b> via API/WAHA, assinado com nome e sobrenome — nunca por outro número. No canal RH não há assumir: responde direto pelo número do RH, assinado. Na ELMA, encerrar devolve ao bot; transferir muda a fila mantendo o histórico.</p>';
   if (!setHtmlSeMudou($("details"), html)) return false;
 
+  $("detailsCloseBtn").addEventListener("click", function () { navClose("details"); });
   $("detailToggleRead").addEventListener("click", function () { toggleRead(selected(), true); });
   var tb=$("transferBtn"); if(tb) tb.addEventListener("click", function () {
     var c = selected();
@@ -3179,6 +3202,7 @@ function renderAll(keepChat) {
     mensagensRenderCache = { convId: null, itens: [] };
     setHtmlSeMudou($("composerZone"), "");
     composerRenderCache = { assinatura: "", quickAssinatura: "", citacaoAssinatura: "" };
+    fecharDetalhes();
     setHtmlSeMudou($("details"),
       '<div class="details-empty"><b>Detalhes do chamado</b>' +
       "Ao selecionar uma conversa, os dados e o histórico do chamado aparecem aqui.</div>");
@@ -3215,7 +3239,7 @@ function closeLayer(layer) {
   else if (layer === "settings") closeSettingsMenu();
   else if (layer === "admin") $("adminOverlay").classList.remove("open");
   else if (layer === "overlay") $("overlay").classList.remove("open");
-  else if (layer === "details") $("details").classList.remove("open");
+  else if (layer === "details") fecharDetalhes();
   else if (layer === "fwd") $("fwdOverlay").classList.remove("open");
   else if (layer === "fwdselect") stopForwardSelect();
   else if (layer === "attach") $("attachOverlay").classList.remove("open");
@@ -3357,7 +3381,7 @@ function openConversation(id) {
   if (!app.classList.contains("chat-open")) navPush("chat");
   app.classList.add("chat-open");
   document.body.classList.add("chat-open");
-  $("details").classList.remove("open");
+  fecharDetalhes();
   renderAll(true);
 }
 
@@ -3703,7 +3727,10 @@ document.addEventListener("keydown", function (e) {
      navegação; citação e foco no rascunho saem antes de fechar a
      conversa. O texto do rascunho fica guardado na conversa. */
   var topo = navStack[navStack.length - 1];
-  var camadaSuperior = fwdSelecting || (topo && topo !== "chat" && layerOpen(topo));
+  var camadaSuperior = fwdSelecting || (topo && topo !== "chat" && topo !== "details" && layerOpen(topo));
+  if (!camadaSuperior && layerOpen("details")) {
+    navClose("details"); e.preventDefault(); return;
+  }
   if (!camadaSuperior && replyToMsg) {
     limparCitacao(); renderComposer(); e.preventDefault(); return;
   }
